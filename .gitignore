@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 /test-results
 /playwright-report
+!.env.example
+/src/generated
+/e2e/.auth
+/deploy/backups
+/deploy/.env

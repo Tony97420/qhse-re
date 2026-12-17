@@ -1,0 +1,93 @@
+import "server-only";
+import { prisma } from "./db";
+import { MODULES, type ModuleDef, type ModuleKey } from "./modules";
+import type { Ctx } from "./context";
+
+export type Row = Record<string, unknown> & { id: string; organizationId: string; createdAt: Date; updatedAt: Date };
+
+// Les délégués Prisma ont tous la même forme pour nos modèles de domaine.
+type Delegate = {
+  findMany(args: unknown): Promise<Row[]>;
+  findFirst(args: unknown): Promise<Row | null>;
+  create(args: unknown): Promise<Row>;
+  update(args: unknown): Promise<Row>;
+  deleteMany(args: unknown): Promise<{ count: number }>;
+  count(args: unknown): Promise<number>;
+};
+
+export function repo(mod: ModuleKey): Delegate {
+  return (prisma as unknown as Record<string, Delegate>)[MODULES[mod].model];
+}
+
+export async function listRecords(ctx: Ctx, mod: ModuleKey, where: Record<string, unknown> = {}) {
+  const def = MODULES[mod];
+  const { key, dir } = def.defaultSort;
+  // « nulls » n'est accepté par Prisma que sur les colonnes facultatives.
+  const required = def.fields.find((f) => f.key === key)?.required || key === "code";
+  return repo(mod).findMany({
+    where: { organizationId: ctx.orgId, ...where },
+    orderBy: [{ [key]: required ? dir : { sort: dir, nulls: "last" } }, { createdAt: "desc" }],
+  });
+}
+
+export async function getRecord(ctx: Ctx, mod: ModuleKey, id: string) {
+  return repo(mod).findFirst({ where: { id, organizationId: ctx.orgId } });
+}
+
+export async function log(ctx: Ctx, module: string, recordId: string, operation: string, resume?: string) {
+  await prisma.journal.create({
+    data: { organizationId: ctx.orgId, userId: ctx.userId, userName: ctx.userName, module, recordId, operation, resume },
+  });
+}
+
+export function parseDate(v: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00.000Z`) : null;
+}
+
+const MAX_PHOTO = 8 * 1024 * 1024;
+const MAX_FILE = 25 * 1024 * 1024;
+
+async function storeFile(ctx: Ctx, file: File, max: number, imagesOnly: boolean) {
+  if (file.size > max) throw new Error(`Fichier trop lourd (maximum ${Math.round(max / 1024 / 1024)} Mo).`);
+  if (imagesOnly && !file.type.startsWith("image/")) throw new Error("La photo doit être une image.");
+  const f = await prisma.fichier.create({
+    data: {
+      organizationId: ctx.orgId,
+      nom: file.name.slice(0, 200),
+      typeMime: file.type || "application/octet-stream",
+      taille: file.size,
+      contenu: new Uint8Array(await file.arrayBuffer()),
+      createdById: ctx.userId,
+    },
+    select: { id: true },
+  });
+  return f.id;
+}
+
+/** Transforme le formulaire en données Prisma selon la description du module. */
+export async function formToData(ctx: Ctx, def: ModuleDef, fd: FormData, allowed?: Set<string>) {
+  const data: Record<string, unknown> = {};
+  const errors: string[] = [];
+  for (const f of def.fields) {
+    if (allowed && !allowed.has(f.key)) continue;
+    if (f.type === "readonly") continue;
+    if (f.type === "photo" || f.type === "file") {
+      const file = fd.get(f.key);
+      if (file instanceof File && file.size > 0) data[f.key] = await storeFile(ctx, file, f.type === "photo" ? MAX_PHOTO : MAX_FILE, f.type === "photo");
+      if (fd.get(`${f.key}__remove`) === "1") data[f.key] = null;
+      continue;
+    }
+    const raw = String(fd.get(f.key) ?? "").trim();
+    if (f.required && !raw) errors.push(`« ${f.label} » est obligatoire.`);
+    if (f.type === "date") data[f.key] = raw ? parseDate(raw) : null;
+    else if (f.type === "int" || (def.key === "risques" && (f.key === "gravite" || f.key === "probabilite"))) {
+      const n = raw === "" ? null : Number.parseInt(raw, 10);
+      if (raw !== "" && Number.isNaN(n)) errors.push(`« ${f.label} » doit être un nombre.`);
+      data[f.key] = Number.isNaN(n) ? null : n;
+    } else {
+      if (f.type === "select" && raw && f.options && !f.options.includes(raw)) errors.push(`Valeur invalide pour « ${f.label} ».`);
+      data[f.key] = raw || (f.required ? "" : null);
+    }
+  }
+  return { data, errors };
+}

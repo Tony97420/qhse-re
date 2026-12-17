@@ -1,0 +1,52 @@
+import "server-only";
+import { prisma } from "./db";
+import type { Ctx } from "./context";
+import { daysFrom, stockAlert } from "./format";
+
+export async function dashboardData(ctx: Ctx) {
+  const org = { organizationId: ctx.orgId };
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+  const [lastAccident, actions, sigMonth, risques, equipements, stock, evenements, recentSig] = await Promise.all([
+    prisma.evenement.findFirst({ where: { ...org, type: { in: ["Accident du travail", "Accident de trajet"] } }, orderBy: { date: "desc" }, select: { date: true } }),
+    prisma.action.findMany({ where: org, select: { id: true, titre: true, echeance: true, statut: true, origine: true, responsable: true } }),
+    prisma.signalement.count({ where: { ...org, date: { gte: monthStart } } }),
+    prisma.risque.findMany({ where: org, select: { id: true, unite: true, gravite: true, probabilite: true, revision: true, responsable: true } }),
+    prisma.equipement.findMany({ where: org, select: { id: true, nom: true, emplacement: true, prochaineMaintenance: true, prochaineMetrologie: true, finGarantie: true } }),
+    prisma.article.findMany({ where: org, select: { quantite: true, seuil: true, peremption: true } }),
+    prisma.evenement.groupBy({ by: ["type"], where: org, _count: true }),
+    prisma.signalement.findMany({ where: org, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 5, select: { id: true, date: true, lieu: true, description: true, gravite: true, photoId: true } }),
+  ]);
+
+  const open = actions.filter((a) => a.statut !== "Fait");
+  const late = open.filter((a) => (daysFrom(a.echeance) ?? 1) < 0);
+  const byOrigin = new Map<string, number>();
+  for (const a of open) byOrigin.set(a.origine ?? "Autre", (byOrigin.get(a.origine ?? "Autre") ?? 0) + 1);
+
+  const due = [
+    ...open.map((a) => ({ label: a.titre, date: a.echeance, href: `/actions/${a.id}`, who: a.responsable ?? "" })),
+    ...equipements.flatMap((e) => [
+      { label: `Maintenance : ${e.nom}`, date: e.prochaineMaintenance, href: `/equipements/${e.id}`, who: e.emplacement ?? "" },
+      { label: `Métrologie : ${e.nom}`, date: e.prochaineMetrologie, href: `/equipements/${e.id}`, who: e.emplacement ?? "" },
+    ]),
+    ...risques.map((r) => ({ label: `Révision DUER : ${r.unite}`, date: r.revision, href: `/risques/${r.id}`, who: r.responsable ?? "" })),
+  ]
+    .filter((x): x is typeof x & { date: Date } => x.date instanceof Date)
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .slice(0, 8);
+
+  return {
+    daysWithoutAccident: lastAccident?.date ? -(daysFrom(lastAccident.date) ?? 0) : null,
+    openActions: open.length,
+    lateActions: late.length,
+    doneActions: actions.length - open.length,
+    signalementsThisMonth: sigMonth,
+    criticalRisks: risques.filter((r) => (r.gravite ?? 0) * (r.probabilite ?? 0) >= 12).length,
+    equipmentDue: equipements.filter((e) => [e.prochaineMaintenance, e.prochaineMetrologie, e.finGarantie].some((d) => { const n = daysFrom(d); return n !== null && n <= 30; })).length,
+    stockAlerts: stock.filter((s) => stockAlert(s) !== "OK").length,
+    byOrigin: [...byOrigin.entries()].sort((a, b) => b[1] - a[1]),
+    eventsByType: ["Presqu’accident", "Soin bénin", "Accident du travail", "Accident de trajet"].map((t) => [t, evenements.find((e) => e.type === t)?._count ?? 0] as const),
+    due,
+    recentSignalements: recentSig,
+  };
+}

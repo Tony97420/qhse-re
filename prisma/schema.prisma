@@ -1,0 +1,335 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id               String       @id
+  name             String
+  email            String
+  emailVerified    Boolean      @default(false)
+  image            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  twoFactorEnabled Boolean?     @default(false)
+  sessions         Session[]
+  accounts         Account[]
+  members          Member[]
+  invitations      Invitation[]
+  twofactors       TwoFactor[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id                   String   @id
+  expiresAt            DateTime
+  token                String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  ipAddress            String?
+  userAgent            String?
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganizationId String?
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model Organization {
+  id          String       @id
+  name        String
+  slug        String
+  logo        String?
+  createdAt   DateTime
+  metadata    String?
+  members     Member[]
+  invitations Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+// ---------- Domaine QHSE (toutes les tables sont cloisonnées par organisation) ----------
+
+model Risque {
+  id             String    @id @default(cuid())
+  organizationId String
+  unite          String
+  danger         String?
+  situation      String?
+  gravite        Int?
+  probabilite    Int?
+  mesures        String?
+  responsable    String?
+  revision       DateTime? @db.Date
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Signalement {
+  id             String    @id @default(cuid())
+  organizationId String
+  date           DateTime? @db.Date
+  lieu           String
+  auteur         String?
+  description    String?
+  gravite        String?
+  statut         String?
+  photoId        String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Evenement {
+  id             String    @id @default(cuid())
+  organizationId String
+  date           DateTime? @db.Date
+  type           String
+  victime        String?
+  lieu           String?
+  description    String?
+  lesion         String?
+  joursArret     Int?
+  causes         String?
+  statut         String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Action {
+  id             String    @id @default(cuid())
+  organizationId String
+  titre          String
+  origine        String?
+  reference      String?
+  responsable    String?
+  echeance       DateTime? @db.Date
+  priorite       String?
+  statut         String?
+  efficacite     String?
+  sourceModule   String?
+  sourceId       String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Document {
+  id              String    @id @default(cuid())
+  organizationId  String
+  type            String
+  processus       String
+  code            String
+  titre           String
+  version         String    @default("A")
+  statut          String?
+  redacteur       String?
+  verificateur    String?
+  approbateur     String?
+  dateApplication DateTime? @db.Date
+  historique      String?
+  fichierId       String?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Equipement {
+  id                   String    @id @default(cuid())
+  organizationId       String
+  nom                  String
+  reference            String?
+  emplacement          String?
+  finGarantie          DateTime? @db.Date
+  prochaineMaintenance DateTime? @db.Date
+  prochaineMetrologie  DateTime? @db.Date
+  etat                 String?
+  journal              String?
+  createdById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Article {
+  id             String    @id @default(cuid())
+  organizationId String
+  article        String
+  categorie      String?
+  lot            String?
+  quantite       Int?
+  seuil          Int?
+  peremption     DateTime? @db.Date
+  emplacement    String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model PlanPrevention {
+  id             String    @id @default(cuid())
+  organizationId String
+  entreprise     String
+  intervention   String?
+  lieu           String?
+  debut          DateTime? @db.Date
+  fin            DateTime? @db.Date
+  visite         DateTime? @db.Date
+  risques        String?
+  mesures        String?
+  statut         String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Exposition {
+  id             String    @id @default(cuid())
+  organizationId String
+  salarie        String
+  poste          String?
+  famille        String?
+  agent          String?
+  frequence      String?
+  debut          DateTime? @db.Date
+  fin            DateTime? @db.Date
+  protection     String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+model Fichier {
+  id             String   @id @default(cuid())
+  organizationId String
+  nom            String
+  typeMime       String
+  taille         Int
+  contenu        Bytes
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+/// Journal de traçabilité : qui a fait quoi, quand.
+model Journal {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String?
+  userName       String?
+  module         String
+  recordId       String
+  operation      String
+  resume         String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([module, recordId])
+}
