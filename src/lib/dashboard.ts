@@ -18,6 +18,18 @@ export async function dashboardData(ctx: Ctx) {
     prisma.signalement.findMany({ where: org, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 5, select: { id: true, date: true, lieu: true, description: true, gravite: true, photoId: true } }),
   ]);
 
+  // Terrain : arrêts en cours et contrôles quotidiens du jour.
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const [stops, quotidiennes, tracteurs] = await Promise.all([
+    prisma.stopWork.findMany({ where: { ...org, statut: "Arrêt en cours" }, orderBy: { createdAt: "desc" }, select: { id: true, lieu: true, motif: true, declarant: true, date: true, heure: true } }),
+    prisma.grille.findMany({ where: { ...org, actif: true, frequence: "Quotidienne", cible: { in: ["tracteur_citerne", "vehicule"] } }, select: { id: true } }),
+    prisma.vehicule.findMany({ where: { ...org, type: { in: ["Tracteur", "Porteur"] }, OR: [{ etat: null }, { etat: "En service" }] }, select: { id: true, immatriculation: true }, orderBy: { immatriculation: "asc" } }),
+  ]);
+  const faits = quotidiennes.length
+    ? new Set((await prisma.releve.findMany({ where: { ...org, date: today, grilleId: { in: quotidiennes.map((g) => g.id) } }, select: { tracteurId: true } })).map((r) => r.tracteurId))
+    : new Set<string | null>();
+  const nonControles = tracteurs.filter((t) => !faits.has(t.id));
+
   const open = actions.filter((a) => a.statut !== "Fait");
   const late = open.filter((a) => (daysFrom(a.echeance) ?? 1) < 0);
   const byOrigin = new Map<string, number>();
@@ -48,5 +60,8 @@ export async function dashboardData(ctx: Ctx) {
     eventsByType: ["Presqu’accident", "Soin bénin", "Accident du travail", "Accident de trajet"].map((t) => [t, evenements.find((e) => e.type === t)?._count ?? 0] as const),
     due,
     recentSignalements: recentSig,
+    stops,
+    controles: { suivis: quotidiennes.length > 0, total: tracteurs.length, faits: tracteurs.length - nonControles.length, manquants: nonControles },
+    ecartsControle: open.filter((a) => a.origine === "Contrôle").length,
   };
 }

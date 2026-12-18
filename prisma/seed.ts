@@ -4,6 +4,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { hashPassword } from "better-auth/crypto";
+import { BIBLIOTHEQUE } from "../src/lib/bibliotheque";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 const day = (n: number) => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
@@ -64,6 +65,24 @@ async function main() {
   ] });
   await prisma.planPrevention.create({ data: { ...o, entreprise: "Nettoyage industriel", intervention: "Nettoyage des fosses", lieu: "Atelier découpe", visite: day(2), debut: day(5), fin: day(6), risques: "Co-activité avec la production, espace confiné", mesures: "Arrêt de la ligne, détecteur 4 gaz, surveillant", statut: "Signé" } });
   await prisma.exposition.create({ data: { ...o, salarie: "Technicien de laboratoire", poste: "Analyses", famille: "Chimique", agent: "Acétone", frequence: "2 h par jour", debut: day(-400), protection: "Sorbonne, gants nitrile" } });
+  // Étape 1 : référentiel terrain, grilles de la bibliothèque, stop work.
+  const depot = await prisma.site.create({ data: { ...o, nom: "Dépôt du Port", type: "Dépôt", adresse: "Zone portuaire", responsable: "Chloé Manager", statut: "Actif" } });
+  await prisma.site.create({ data: { ...o, nom: "Station Saint-Denis Centre", type: "Station-service", adresse: "Boulevard Sud", statut: "Actif" } });
+  const sous = await prisma.prestataire.create({ data: { ...o, nom: "Transports Océan", type: "Transporteur", contact: "Responsable exploitation", statut: "Actif" } });
+  await prisma.prestataire.create({ data: { ...o, nom: "Pétrolier partenaire", type: "Donneur d’ordre", statut: "Actif" } });
+  await prisma.vehicule.createMany({ data: [
+    { ...o, immatriculation: "GA-101-AA", type: "Tracteur", marque: "Renault T 480", siteId: depot.id, etat: "En service" },
+    { ...o, immatriculation: "GA-102-AB", type: "Tracteur", marque: "Volvo FH", siteId: depot.id, etat: "En service" },
+    { ...o, immatriculation: "CT-201-BA", type: "Citerne", marque: "Magyar 38 000 L", siteId: depot.id, flexibles: "Oui", attelage: "Oui", etat: "En service" },
+    { ...o, immatriculation: "CT-202-BB", type: "Citerne", marque: "Trailor 32 000 L", siteId: depot.id, flexibles: "Non", attelage: "Oui", etat: "En service" },
+    { ...o, immatriculation: "PO-301-CA", type: "Porteur", marque: "Scania aviation", siteId: depot.id, flexibles: "Oui", attelage: "Non", etat: "En service" },
+    { ...o, immatriculation: "GA-150-OC", type: "Tracteur", marque: "DAF XF", prestataireId: sous.id, etat: "En service" },
+  ] });
+  for (const m of BIBLIOTHEQUE) {
+    await prisma.grille.create({ data: { ...o, titre: m.titre, code: m.code, categorie: m.categorie, frequence: m.frequence, cible: m.cible, actif: m.actif, modele: m.modele, structure: m.structure } });
+  }
+  await prisma.stopWork.create({ data: { ...o, date: day(0), heure: "07:42", lieu: "Station Saint-Denis Centre", motif: "Zone de dépotage non conforme", description: "Véhicules garés sur l’aire de dépotage, impossible de baliser.", declarant: "David Salarié", statut: "Arrêt en cours" } });
+  await prisma.intervention.create({ data: { ...o, date: day(-1), urgence: "Moyenne", description: "Voyant ABS allumé par intermittence", localisation: "Dépôt du Port", demandeur: "David Salarié", statut: "Nouvelle" } });
   console.log(`Entreprise démo créée. Comptes : ${DEMO_USERS.map((u) => u.email).join(", ")} / ${DEMO_PASSWORD}`);
 }
 

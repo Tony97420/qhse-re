@@ -173,13 +173,20 @@ model Signalement {
 }
 
 model Evenement {
-  id             String    @id @default(cuid())
-  organizationId String
-  date           DateTime? @db.Date
-  type           String
-  victime        String?
-  lieu           String?
-  description    String?
+  id                String    @id @default(cuid())
+  organizationId    String
+  date              DateTime? @db.Date
+  heure             String?
+  type              String
+  siteId            String?
+  vehiculeId        String?
+  victime           String?
+  lieu              String?
+  description       String?
+  temoins           String?
+  actionsImmediates String?
+  photoId           String?
+  declarant         String?
   lesion         String?
   joursArret     Int?
   causes         String?
@@ -332,4 +339,154 @@ model Journal {
 
   @@index([organizationId, createdAt])
   @@index([module, recordId])
+}
+
+// ---------- Étape 1 : référentiel terrain, grilles, stop work ----------
+
+/// Dépôt, station, agence ou site client.
+model Site {
+  id             String   @id @default(cuid())
+  organizationId String
+  nom            String
+  type           String?
+  adresse        String?
+  responsable    String?
+  statut         String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Tracteur, citerne, porteur ou véhicule léger.
+model Vehicule {
+  id              String   @id @default(cuid())
+  organizationId  String
+  immatriculation String
+  type            String
+  marque          String?
+  siteId          String?
+  prestataireId   String?
+  flexibles       String?
+  attelage        String?
+  etat            String?
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Transporteur sous-traitant, entreprise extérieure, client ou donneur d’ordre.
+model Prestataire {
+  id             String   @id @default(cuid())
+  organizationId String
+  nom            String
+  type           String?
+  contact        String?
+  telephone      String?
+  email          String?
+  statut         String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Droit d’arrêt : un salarié arrête un travail qu’il juge dangereux.
+model StopWork {
+  id             String    @id @default(cuid())
+  organizationId String
+  date           DateTime? @db.Date
+  heure          String?
+  siteId         String?
+  vehiculeId     String?
+  lieu           String
+  motif          String?
+  description    String?
+  photoId        String?
+  declarant      String?
+  statut         String?
+  mesures        String?
+  reprisePar     String?
+  repriseLe      DateTime? @db.Date
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Demande d’intervention technique sur un véhicule ou un équipement.
+model Intervention {
+  id             String    @id @default(cuid())
+  organizationId String
+  date           DateTime? @db.Date
+  vehiculeId     String?
+  urgence        String
+  description    String?
+  localisation   String?
+  demandeur      String?
+  statut         String?
+  suite          String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Modèle de grille : contrôle, évaluation, visite ou audit. Le contenu est décrit dans `structure`.
+model Grille {
+  id             String   @id @default(cuid())
+  organizationId String
+  titre          String
+  code           String?
+  categorie      String
+  frequence      String
+  cible          String
+  actif          Boolean  @default(true)
+  version        Int      @default(1)
+  modele         String?
+  structure      Json
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Grille remplie. La structure est copiée pour que le relevé reste lisible si la grille change.
+model Releve {
+  id             String   @id @default(cuid())
+  organizationId String
+  grilleId       String
+  titre          String
+  code           String?
+  categorie      String
+  version        Int
+  structure      Json
+  date           DateTime @db.Date
+  siteId         String?
+  tracteurId     String?
+  citerneId      String?
+  evalue         String?
+  entete         Json?
+  reponses       Json
+  nbEcarts       Int      @default(0)
+  score          Int?
+  scoreMax       Int?
+  resultat       String?
+  elimine        Boolean  @default(false)
+  eliminatoires String[] @default([])
+  commentaire    String?
+  signature      String?
+  auteurNom      String
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, date])
+  @@index([grilleId])
 }

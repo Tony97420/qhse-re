@@ -1,5 +1,6 @@
 import {
-  AlertTriangle, Boxes, ClipboardCheck, FileText, Gauge, HardHat, ListChecks, Monitor, ScrollText, ShieldAlert, Siren, Users, Wrench, FlaskConical,
+  AlertTriangle, Boxes, Building2, ClipboardCheck, FileText, FlaskConical, Gauge, Handshake, HardHat, LayoutList, ListChecks, Monitor,
+  OctagonX, ScrollText, ShieldAlert, Siren, Truck, Users, Wrench, Hammer,
 } from "lucide-react";
 import type { ModuleKey } from "@/lib/modules";
 
@@ -13,6 +14,11 @@ export const MODULE_ICONS: Record<ModuleKey, typeof Gauge> = {
   documents: FileText,
   equipements: Wrench,
   stock: Boxes,
+  stopwork: OctagonX,
+  interventions: Hammer,
+  sites: Building2,
+  vehicules: Truck,
+  prestataires: Handshake,
 };
 
-export { Gauge, Monitor, Users, ScrollText, ClipboardCheck };
+export { Gauge, Monitor, Users, ScrollText, ClipboardCheck, LayoutList };

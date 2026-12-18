@@ -25,7 +25,10 @@ export function RiskScore({ row }: { row: { gravite?: unknown; probabilite?: unk
 
 const DUE_FIELDS = new Set(["echeance", "revision", "prochaineMaintenance", "prochaineMetrologie", "finGarantie", "peremption"]);
 
-export function Cell({ def, row, k }: { def: ModuleDef; row: Row; k: string }) {
+export function Cell({ def, row, k, labels }: { def: ModuleDef; row: Row; k: string; labels?: Record<string, Record<string, string>> }) {
+  const field = def.fields.find((f) => f.key === k);
+  if (field?.type === "ref") return <>{labels?.[field.ref!]?.[String(row[k] ?? "")] ?? ""}</>;
+  if (k === "urgence") return <Badge value={String(row[k] ?? "")} />;
   if (k === "score") return <RiskScore row={row as { gravite?: unknown; probabilite?: unknown }} />;
   if (k === "alerte") return <Badge value={stockAlert(row as { quantite?: unknown; seuil?: unknown; peremption?: unknown })} />;
   const v = row[k];
