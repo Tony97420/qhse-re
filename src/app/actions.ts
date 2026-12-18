@@ -6,7 +6,7 @@ import { getCtx } from "@/lib/context";
 import { DOC_PROCESS_PREFIX, DOC_TYPE_PREFIX, MODULES, isModuleKey, nextVersion, type ModuleKey } from "@/lib/modules";
 import { can, ownOnly } from "@/lib/permissions";
 import { formToData, getRecord, log, repo } from "@/lib/records";
-import { apresAction, constatPour, creerConstat, origineDe, statutConstat } from "@/lib/plan";
+import { apresAction, constatPour, creerConstat, origineDe, societeDeduite, statutConstat } from "@/lib/plan";
 
 export type FormState = { error?: string } | undefined;
 
@@ -41,6 +41,12 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
   }
   const { data, errors } = parsed;
   if (errors.length) return { error: errors.join(" ") };
+
+  // Société : celle choisie, sinon celle du véhicule ou du site.
+  if (def.fields.some((f) => f.key === "societeId") && !data.societeId && (data.vehiculeId || data.siteId)) {
+    const soc = await societeDeduite(ctx.orgId, data);
+    if (soc) data.societeId = soc;
+  }
 
   let recordId = id;
   if (id) {

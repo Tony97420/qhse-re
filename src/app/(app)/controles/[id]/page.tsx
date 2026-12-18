@@ -34,6 +34,11 @@ export default async function ReleveePage({ params, searchParams }: PageProps<"/
     prisma.grille.findFirst({ where: { id: r.grilleId, organizationId: ctx.orgId }, select: { cible: true } }),
   ]);
   const sections = sectionsVisibles(s, vehicules);
+  // Logo du rapport : celui de la société du véhicule, sinon celui du groupe.
+  const socId = vehicules.find((v) => v.id === r.tracteurId)?.societeId ?? vehicules[0]?.societeId ?? null;
+  const societe =
+    (socId ? await prisma.societe.findFirst({ where: { id: socId, organizationId: ctx.orgId }, select: { nom: true, logoId: true } }) : null) ??
+    (await prisma.societe.findFirst({ where: { organizationId: ctx.orgId, type: "Groupe" }, select: { nom: true, logoId: true } }));
   const pct = r.scoreMax ? Math.round(((r.score ?? 0) / r.scoreMax) * 1000) / 10 : null;
   const objet = [vehicules.find((v) => v.id === r.tracteurId), vehicules.find((v) => v.id === r.citerneId)].filter(Boolean).map((v) => `${v!.immatriculation} (${v!.type})`);
   const heure = r.createdAt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Indian/Reunion" });
@@ -42,6 +47,13 @@ export default async function ReleveePage({ params, searchParams }: PageProps<"/
     <div className="report">
       <Link href="/controles" className="crumb noprint"><ChevronLeft size={16} /> Contrôles</Link>
       {sp.ok && <div className="alert success noprint" role="status">Contrôle enregistré{r.nbEcarts ? ` : ${r.nbEcarts} écart${r.nbEcarts > 1 ? "s" : ""} ajouté${r.nbEcarts > 1 ? "s" : ""} au plan d’actions` : ""}.</div>}
+      {societe?.logoId && (
+        <div className="reportlogo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- logo servi par l’API fichiers */}
+          <img src={`/api/fichiers/${societe.logoId}`} alt={societe.nom} />
+          <span>{societe.nom}</span>
+        </div>
+      )}
       <div className="pagehead">
         <div>
           <p className="run-kicker">{r.code ? `${r.code} · ` : ""}{r.categorie}{r.version > 1 ? ` · version ${r.version}` : ""}</p>

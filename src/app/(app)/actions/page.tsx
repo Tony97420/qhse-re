@@ -45,7 +45,7 @@ export default async function PlanActionsPage({ searchParams }: PageProps<"/acti
   const lignes = plan.parVue[f.vue];
   const k = indicateurs(plan.lignes, plan.nomClient);
   const canCreate = can(ctx.role, "create", "actions");
-  const filtre = !!(f.q || f.famille || f.categorie || f.client || f.responsable || f.annee);
+  const filtre = !!(f.q || f.famille || f.categorie || f.client || f.responsable || f.annee || f.societe);
 
   return (
     <>
@@ -103,6 +103,12 @@ export default async function PlanActionsPage({ searchParams }: PageProps<"/acti
             </optgroup>
           ))}
         </select>
+        {plan.societes.length > 1 && (
+          <select name="societe" defaultValue={f.societe} aria-label="Société">
+            <option value="">Toutes sociétés</option>
+            {plan.societes.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
+          </select>
+        )}
         <select name="client" defaultValue={f.client} aria-label="Client">
           <option value="">Tous clients</option>
           {plan.clients.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
@@ -116,7 +122,7 @@ export default async function PlanActionsPage({ searchParams }: PageProps<"/acti
           {plan.annees.map((a) => <option key={a}>{a}</option>)}
         </select>
         <button className="btn btn-ghost" type="submit">Filtrer</button>
-        {filtre && <Link className="btn btn-ghost" href={`/actions${filtresEnQuery({ ...f, q: "", famille: "", categorie: "", client: "", responsable: "", annee: "" })}`}>Effacer</Link>}
+        {filtre && <Link className="btn btn-ghost" href={`/actions${filtresEnQuery({ ...f, q: "", famille: "", categorie: "", client: "", responsable: "", annee: "", societe: "" })}`}>Effacer</Link>}
       </form>
 
       <nav className="views" aria-label="Vues du plan d’actions">

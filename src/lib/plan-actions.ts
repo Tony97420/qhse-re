@@ -13,7 +13,7 @@ export const VUES = {
 } as const;
 export type Vue = keyof typeof VUES;
 
-export type Filtres = { vue: Vue; q: string; famille: string; categorie: string; client: string; responsable: string; annee: string };
+export type Filtres = { vue: Vue; q: string; famille: string; categorie: string; client: string; responsable: string; annee: string; societe: string };
 
 export function lireFiltres(sp: Record<string, string | string[] | undefined>): Filtres {
   const g = (k: string) => String(sp[k] ?? "").trim();
@@ -26,6 +26,7 @@ export function lireFiltres(sp: Record<string, string | string[] | undefined>): 
     client: g("client"),
     responsable: g("responsable"),
     annee: g("annee"),
+    societe: g("societe"),
   };
 }
 
@@ -51,10 +52,11 @@ export function efficaciteAVerifier(a: { statut: string | null; verdict: string 
 /** Charge actions et constats de l’entreprise, filtrés (hors vue). */
 export async function chargerPlan(ctx: Ctx, f: Filtres) {
   const org = { organizationId: ctx.orgId };
-  const [actions, constats, clients] = await Promise.all([
+  const [actions, constats, clients, societes] = await Promise.all([
     prisma.action.findMany({ where: org, orderBy: [{ echeance: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] }),
     prisma.constat.findMany({ where: org, orderBy: [{ date: "desc" }, { numero: "desc" }] }),
     prisma.prestataire.findMany({ where: org, select: { id: true, nom: true }, orderBy: { nom: "asc" } }),
+    prisma.societe.findMany({ where: org, select: { id: true, nom: true, type: true }, orderBy: { nom: "asc" } }),
   ]);
   const parId = new Map(constats.map((c) => [c.id, c]));
   const nomClient = new Map(clients.map((c) => [c.id, c.nom]));
@@ -63,6 +65,7 @@ export async function chargerPlan(ctx: Ctx, f: Filtres) {
     if (f.famille && familleDe(c?.categorie) !== f.famille) return false;
     if (f.categorie && c?.categorie !== f.categorie) return false;
     if (f.client && c?.clientId !== f.client) return false;
+    if (f.societe && c?.societeId !== f.societe) return false;
     return true;
   };
   const annee = (d: Date | null | undefined) => (d ? String(d.getUTCFullYear()) : "");
@@ -100,7 +103,7 @@ export async function chargerPlan(ctx: Ctx, f: Filtres) {
   const annees = [...new Set([...constats.map((c) => annee(c.date)), ...actions.map((a) => annee(a.echeance ?? a.createdAt))].filter(Boolean))].sort().reverse();
   const responsables = [...new Set(actions.map((a) => a.responsable).filter((x): x is string => !!x))].sort((x, y) => x.localeCompare(y, "fr"));
 
-  return { lignes, parVue, constatsSansAction, nomClient, clients, annees, responsables };
+  return { lignes, parVue, constatsSansAction, nomClient, clients, societes, annees, responsables };
 }
 
 /** Indicateurs sur un ensemble d’actions. */

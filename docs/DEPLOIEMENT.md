@@ -55,3 +55,15 @@ DATABASE_URL=postgresql://qhse:<mot de passe>@localhost:5432/qhse npx tsx script
 ```
 La base doit être joignable depuis le serveur (exposer le port 5432 sur 127.0.0.1 le temps de l’import, ou lancer la commande dans un conteneur Node relié au réseau de `docker compose`).
 Chaque ligne devient un constat, « Action corrective » et « Action préventive » deviennent ses actions ; les valeurs hors liste sont gardées dans « Commentaires ».
+
+## Reprise de l’annuaire et du parc
+Une seule fois, **sur le serveur définitif** (données réelles), comme pour le plan d’actions :
+```sh
+DATABASE_URL=… npx tsx scripts/import-referentiels.ts --entreprise "<nom de l’entreprise>" --groupe "Groupe INCANA" \
+  --annuaire "ANNUAIRE TELEPHONIQUE SALARIALE.xlsx" --parc "SUIVI_PARC_SRTI_2025.xlsm" --essai
+# puis la même commande sans --essai
+```
+- Annuaire → Personnes, et les sociétés citées deviennent des filiales du groupe.
+- Onglet « Flotte » → véhicules (code parc, catégorie, secteur, compteur, mise en circulation, société).
+- Onglet « A » → échéances du parc (visite technique, limiteur, chronotachygraphe, extincteurs, VGP…).
+- Relançable sans doublon. Les logos se déposent ensuite dans Ressources › Sociétés.

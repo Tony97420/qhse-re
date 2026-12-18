@@ -49,6 +49,7 @@ const CATEGORIE_SOURCE: Partial<Record<ModuleKey, string>> = {
   signalements: "Situation dangereuse",
   exigences: "Veille réglementaire",
   interventions: "Contrôle véhicule",
+  echeances: "Contrôle véhicule",
 };
 
 /** Catégorie d’un constat issu d’une grille de contrôle. */
@@ -87,11 +88,13 @@ export async function constatPour(ctx: Ctx, mod: ModuleKey, row: Record<string, 
   if (mod === "stopwork") description = [texte(row.motif), description].filter(Boolean).join(" : ");
   if (mod === "risques") description = [texte(row.unite), texte(row.situation)].filter(Boolean).join(" : ");
   if (mod === "exigences") description = texte(row.titre);
+  if (mod === "echeances") description = `${texte(row.nature)} dépassée${row.immatriculation ? ` pour ${texte(row.immatriculation)}` : ""}${row.dateLimite instanceof Date ? ` (date limite ${row.dateLimite.toISOString().slice(0, 10).split("-").reverse().join("/")})` : ""}`;
   if (!description) description = `${def.one} ${String(row[def.titleField] ?? "")}`.trim();
   const c = await creerConstat(ctx.orgId, {
     date,
     heure: texte(row.heure),
     categorie: CATEGORIE_SOURCE[mod] ?? "Autre",
+    societeId: texte(row.societeId) ?? (await societeDeduite(ctx.orgId, row)),
     siteId: texte(row.siteId),
     vehiculeId: texte(row.vehiculeId),
     lieu: texte(row.lieu ?? row.localisation),
@@ -140,4 +143,62 @@ export async function statutConstat(orgId: string, constatId: string) {
   } else if (ouvertes.length > 0 && c.statut !== "En traitement") {
     await prisma.constat.update({ where: { id: c.id }, data: { statut: "En traitement", dateCloture: null } });
   }
+}
+
+/** Société d’une fiche quand elle n’est pas choisie : celle du véhicule, sinon celle du site. */
+export async function societeDeduite(orgId: string, data: Record<string, unknown>) {
+  if (data.societeId) return String(data.societeId);
+  if (typeof data.vehiculeId === "string" && data.vehiculeId) {
+    const v = await prisma.vehicule.findFirst({ where: { id: data.vehiculeId, organizationId: orgId }, select: { societeId: true } });
+    if (v?.societeId) return v.societeId;
+  }
+  if (typeof data.siteId === "string" && data.siteId) {
+    const s = await prisma.site.findFirst({ where: { id: data.siteId, organizationId: orgId }, select: { societeId: true } });
+    if (s?.societeId) return s.societeId;
+  }
+  return null;
+}
+
+/**
+ * Échéances du parc dépassées depuis moins de 30 jours et pas encore faites : chacune entre au registre
+ * (un constat) avec une action à réaliser sous 7 jours. Ne fait rien pour une échéance déjà traitée.
+ * Les retards plus anciens (souvent un historique repris d’Excel) restent signalés en rouge dans la liste.
+ */
+export async function traiterEcheancesEchues(ctx: Ctx) {
+  const echues = await prisma.echeance.findMany({
+    where: { organizationId: ctx.orgId, dateLimite: { lt: aujourdhui(), gte: plusJours(aujourdhui(), -30) }, OR: [{ statut: null }, { statut: { not: "Fait" } }] },
+    take: 200,
+  });
+  if (!echues.length) return 0;
+  const deja = new Set(
+    (await prisma.constat.findMany({ where: { organizationId: ctx.orgId, sourceModule: "echeances", sourceId: { in: echues.map((e) => e.id) } }, select: { sourceId: true } })).map((c) => c.sourceId),
+  );
+  const nouvelles = echues.filter((e) => !deja.has(e.id));
+  if (!nouvelles.length) return 0;
+  const vehicules = new Map(
+    (await prisma.vehicule.findMany({ where: { organizationId: ctx.orgId, id: { in: nouvelles.map((e) => e.vehiculeId) } }, select: { id: true, immatriculation: true, societeId: true } })).map((v) => [v.id, v]),
+  );
+  for (const e of nouvelles) {
+    const v = vehicules.get(e.vehiculeId);
+    const c = await constatPour(ctx, "echeances", { ...e, date: aujourdhui(), immatriculation: v?.immatriculation, societeId: v?.societeId ?? null });
+    if (!c) continue;
+    const a = await prisma.action.create({
+      data: {
+        organizationId: ctx.orgId,
+        constatId: c.id,
+        type: "Corrective",
+        titre: `Réaliser : ${e.nature}${v ? ` (${v.immatriculation})` : ""}`,
+        origine: "Contrôle",
+        reference: `Échéance du parc`,
+        sourceModule: "echeances",
+        sourceId: e.id,
+        priorite: "Haute",
+        statut: "À faire",
+        echeance: plusJours(aujourdhui(), 7),
+      },
+    });
+    await statutConstat(ctx.orgId, c.id);
+    await log(ctx, "actions", a.id, "création", `Échéance dépassée : ${e.nature}`);
+  }
+  return nouvelles.length;
 }

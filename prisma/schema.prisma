@@ -158,6 +158,7 @@ model Risque {
 model Signalement {
   id             String    @id @default(cuid())
   organizationId String
+  societeId      String?
   date           DateTime? @db.Date
   lieu           String
   auteur         String?
@@ -175,6 +176,7 @@ model Signalement {
 model Evenement {
   id                String    @id @default(cuid())
   organizationId    String
+  societeId         String?
   date              DateTime? @db.Date
   heure             String?
   type              String
@@ -356,6 +358,7 @@ model Journal {
 model Site {
   id             String   @id @default(cuid())
   organizationId String
+  societeId      String?
   nom            String
   type           String?
   adresse        String?
@@ -380,6 +383,13 @@ model Vehicule {
   flexibles       String?
   attelage        String?
   etat            String?
+  societeId       String?
+  codeParc        String?
+  categorie       String?
+  secteur         String?
+  dateMEC         DateTime? @db.Date
+  dateCT          DateTime? @db.Date
+  compteur        Int?
   createdById     String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -408,6 +418,7 @@ model Prestataire {
 model StopWork {
   id             String    @id @default(cuid())
   organizationId String
+  societeId      String?
   date           DateTime? @db.Date
   heure          String?
   siteId         String?
@@ -432,6 +443,7 @@ model StopWork {
 model Intervention {
   id             String    @id @default(cuid())
   organizationId String
+  societeId      String?
   date           DateTime? @db.Date
   vehiculeId     String?
   urgence        String
@@ -504,6 +516,7 @@ model Releve {
 model Constat {
   id                 String    @id @default(cuid())
   organizationId     String
+  societeId          String?
   numero             String
   date               DateTime  @db.Date
   heure              String?
@@ -577,4 +590,62 @@ model VeilleConfig {
   derniereRecherche DateTime?
   dernierResultat   String?
   updatedAt         DateTime  @updatedAt
+}
+
+/// Société du groupe (filiale). Le type « Groupe » porte le logo affiché en tête d’écran.
+model Societe {
+  id             String   @id @default(cuid())
+  organizationId String
+  nom            String
+  code           String?
+  type           String?
+  logoId         String?
+  adresse        String?
+  telephone      String?
+  email          String?
+  statut         String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Annuaire du personnel (pas forcément utilisateur de l’application).
+model Personne {
+  id             String   @id @default(cuid())
+  organizationId String
+  nom            String
+  societeId      String?
+  service        String?
+  fonction       String?
+  telephone      String?
+  email          String?
+  statut         String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// Échéance réglementaire ou d’entretien d’un véhicule (visite technique, VGP, limiteur, extincteurs…).
+model Echeance {
+  id             String    @id @default(cuid())
+  organizationId String
+  vehiculeId     String
+  nature         String
+  dateLimite     DateTime? @db.Date
+  datePrecedente DateTime? @db.Date
+  rdvDate        DateTime? @db.Date
+  rdvHeure       String?
+  operateur      String?
+  statut         String?
+  observations   String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, dateLimite])
+  @@index([vehiculeId])
 }

@@ -4,6 +4,7 @@ import { getCtx } from "@/lib/context";
 import { rubriquesPour } from "@/lib/navigation";
 import { ROLE_LABELS, can, ownOnly } from "@/lib/permissions";
 import { repo } from "@/lib/records";
+import { prisma } from "@/lib/db";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const ctx = await getCtx();
@@ -40,6 +41,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     if (r.key === "conformite") r.count = count.get("exigences") || undefined;
   }
 
+  // Logo du groupe (société de type « Groupe ») affiché en tête du menu.
+  const groupe = await prisma.societe.findFirst({ where: { organizationId: ctx.orgId, type: "Groupe", logoId: { not: null } }, select: { nom: true, logoId: true } });
+
   return (
     <div className="shell">
       <Sidebar
@@ -50,6 +54,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         userName={ctx.userName}
         roleLabel={ROLE_LABELS[ctx.role]}
         orgName={ctx.orgName}
+        logo={groupe ? { src: `/api/fichiers/${groupe.logoId}`, alt: groupe.nom } : null}
       />
       <main className="main">
         <SectionTabs rubriques={rubriques} />

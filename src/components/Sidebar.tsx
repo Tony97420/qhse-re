@@ -16,11 +16,12 @@ type Props = {
   userName: string;
   roleLabel: string;
   orgName: string;
+  logo?: { src: string; alt: string } | null;
 };
 
 const ICONES: Record<RubriqueKey, typeof Gauge> = { suivre: ListChecks, conformite: Scale, ressources: Truck, reglages: Settings };
 
-export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userName, roleLabel, orgName }: Props) {
+export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userName, roleLabel, orgName, logo }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const courante = rubriqueDe(rubriques, path);
@@ -61,6 +62,12 @@ export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userN
             </button>
           )}
         </div>
+        {logo && (
+          <div className="orglogo">
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo servi par l’API fichiers, taille libre */}
+            <img src={logo.src} alt={logo.alt} />
+          </div>
+        )}
         {peutDeclarer && (
           <Link href="/declarer" onClick={() => setOpen(false)} className="declare" aria-current={segs[0] === "declarer" ? "page" : undefined}>
             <Plus size={20} strokeWidth={2.5} /> Déclarer

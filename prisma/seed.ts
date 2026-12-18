@@ -92,6 +92,7 @@ async function main() {
 
 /** Exemples du plan d’actions (constats) et de la veille réglementaire. Ne fait rien s’ils existent déjà. */
 async function complements(orgId: string) {
+  await societesEtParc(orgId);
   if ((await prisma.constat.count({ where: { organizationId: orgId } })) > 0) return;
   const o = { organizationId: orgId };
   const an = new Date().getFullYear();
@@ -114,6 +115,44 @@ async function complements(orgId: string) {
       await prisma.exigence.create({ data: { ...o, ...e, applicable: i < 6 ? "Applicable" : "À évaluer", conformite: i === 4 ? "Partiellement conforme" : i < 4 ? "Conforme" : "À évaluer", prochaineEvaluation: day(i === 4 ? -3 : 60 + i * 10), responsable: "Bruno Animateur" } });
     }
   }
+}
+
+/** Exemples fictifs : sociétés du groupe, annuaire, échéances du parc, grilles ajoutées depuis. */
+async function societesEtParc(orgId: string) {
+  const o = { organizationId: orgId };
+  const deja = new Set((await prisma.grille.findMany({ where: { ...o, modele: { not: null } }, select: { modele: true } })).map((g) => g.modele));
+  for (const m of BIBLIOTHEQUE.filter((x) => !deja.has(x.modele))) {
+    await prisma.grille.create({ data: { ...o, titre: m.titre, code: m.code, categorie: m.categorie, frequence: m.frequence, cible: m.cible, actif: m.actif, modele: m.modele, structure: m.structure } });
+  }
+  if ((await prisma.societe.count({ where: o })) > 0) return;
+  await prisma.societe.create({ data: { ...o, nom: "Groupe Démo", code: "GD", type: "Groupe", statut: "Active" } });
+  const transports = await prisma.societe.create({ data: { ...o, nom: "Transports Démo", code: "TD", type: "Filiale", statut: "Active" } });
+  const levage = await prisma.societe.create({ data: { ...o, nom: "Levage Démo", code: "LD", type: "Filiale", statut: "Active" } });
+  await prisma.vehicule.updateMany({ where: o, data: { societeId: transports.id } });
+  await prisma.site.updateMany({ where: o, data: { societeId: transports.id } });
+  await prisma.constat.updateMany({ where: o, data: { societeId: transports.id } });
+  await prisma.personne.createMany({ data: [
+    { ...o, nom: "Bruno Animateur", societeId: transports.id, service: "QHSE", fonction: "Animateur QHSE", statut: "Actif" },
+    { ...o, nom: "Chloé Manager", societeId: transports.id, service: "Exploitation", fonction: "Responsable d’exploitation", statut: "Actif" },
+    { ...o, nom: "David Salarié", societeId: transports.id, service: "ADR/TMD", fonction: "Conducteur citerne", statut: "Actif" },
+    { ...o, nom: "Émilie Atelier", societeId: transports.id, service: "Maintenance", fonction: "Cheffe d’atelier", statut: "Actif" },
+    { ...o, nom: "Farid Levage", societeId: levage.id, service: "Levage", fonction: "Grutier", statut: "Actif" },
+  ] });
+  const grue = await prisma.vehicule.create({ data: { ...o, immatriculation: "GR-401-LD", codeParc: "000401", type: "Porteur", categorie: "Grue", marque: "Liebherr", societeId: levage.id, etat: "En service", dateCT: day(45) } });
+  const parImmat = new Map((await prisma.vehicule.findMany({ where: o, select: { id: true, immatriculation: true } })).map((v) => [v.immatriculation, v.id]));
+  const v = (i: string) => parImmat.get(i);
+  const ech = [
+    { immat: "GA-101-AA", nature: "Visite technique", d: 18, statut: "RDV pris", rdv: 15 },
+    { immat: "GA-101-AA", nature: "Contrôle du limiteur de vitesse", d: -4, statut: "À planifier" },
+    { immat: "GA-102-AB", nature: "Chronotachygraphe", d: 9, statut: "À planifier" },
+    { immat: "CT-201-BA", nature: "Épreuve ou inspection de citerne (ADR)", d: 75, statut: "À planifier" },
+    { immat: "CT-202-BB", nature: "Contrôle périodique des extincteurs", d: 26, statut: "À planifier" },
+  ];
+  for (const e of ech) {
+    const id = v(e.immat);
+    if (id) await prisma.echeance.create({ data: { ...o, vehiculeId: id, nature: e.nature, dateLimite: day(e.d), statut: e.statut, rdvDate: e.rdv ? day(e.rdv) : null, operateur: e.nature === "Visite technique" ? "Centre de contrôle poids lourds" : null } });
+  }
+  await prisma.echeance.create({ data: { ...o, vehiculeId: grue.id, nature: "VGP (vérification générale périodique)", dateLimite: day(12), statut: "À planifier", operateur: "Organisme agréé" } });
 }
 
 main().finally(() => prisma.$disconnect());
