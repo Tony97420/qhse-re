@@ -26,6 +26,8 @@ type Props = {
   refs: Partial<Record<ModuleKey, RefOption[]>>;
   /** Contenu affiché entre le formulaire et les actions liées (lien vers le constat, la fiche d’origine…). */
   aside?: ReactNode;
+  /** Noms de l’annuaire proposés dans les champs « responsable », « déclarant »… */
+  personnes?: string[];
 };
 
 /** Réduit une photo de téléphone avant l’envoi (1600 px, JPEG). */
@@ -141,7 +143,7 @@ export function RecordForm(p: Props) {
               name={f.key}
               type="file"
               accept={f.type === "photo" ? "image/*" : undefined}
-              capture={f.type === "photo" ? "environment" : undefined}
+              capture={f.type === "photo" && f.key !== "logoId" ? "environment" : undefined}
               onChange={(e) => onFile(f, e.currentTarget)}
             />
           )}
@@ -152,6 +154,8 @@ export function RecordForm(p: Props) {
         <input
           id={id}
           name={f.key}
+          list={f.suggest && p.personnes?.length ? "dl-personnes" : undefined}
+          autoComplete={f.suggest ? "off" : undefined}
           type={f.type === "int" ? "number" : f.type}
           inputMode={f.type === "int" ? "numeric" : undefined}
           value={v}
@@ -187,6 +191,11 @@ export function RecordForm(p: Props) {
     <>
       {p.saved && !state?.error && <div className="alert success" role="status">Enregistré.</div>}
       {state?.error && <div className="alert error" role="alert">{state.error}</div>}
+      {!!p.personnes?.length && (
+        <datalist id="dl-personnes">
+          {p.personnes.map((n) => <option key={n} value={n} />)}
+        </datalist>
+      )}
       <form action={action}>
         <div className="fields">
           {visible.map((f) => (p.module === "constats" && f.key === "probabilite" ? [renderField(f), calc] : renderField(f)))}

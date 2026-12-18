@@ -34,6 +34,7 @@ export default async function Dashboard() {
     { href: "/actions", v: d.openActions, l: `actions ouvertes, dont ${d.lateActions} en retard`, k: "Plan d’actions", alert: d.lateActions > 0 },
     { href: "/signalements", v: d.signalementsThisMonth, l: "situations dangereuses signalées ce mois-ci", k: "Signalements" },
     { href: "/risques", v: d.criticalRisks, l: "risques critiques (score 12 et plus)", k: "DUER", alert: d.criticalRisks > 0 },
+    { href: "/echeances", v: d.echeancesParc.sous30, l: `échéances du parc sous 30 jours, dont ${d.echeancesParc.depassees} dépassée${d.echeancesParc.depassees > 1 ? "s" : ""}`, k: "Parc", alert: d.echeancesParc.depassees > 0 },
     { href: "/equipements", v: d.equipmentDue, l: "équipements à échéance sous 30 jours", k: "Équipements" },
     { href: "/stock", v: d.stockAlerts, l: "articles en alerte de stock", k: "Stock" },
   ];

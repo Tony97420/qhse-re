@@ -133,6 +133,7 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
     ? await creerConstat(ctx.orgId, {
         date,
         categorie: categorieGrille(g.categorie),
+        societeId: vehicules.find((v) => v.id === p.tracteurId)?.societeId ?? vehicules[0]?.societeId ?? null,
         typeControle: [g.code, g.titre].filter(Boolean).join(" "),
         siteId: p.siteId || null,
         vehiculeId: p.tracteurId || null,

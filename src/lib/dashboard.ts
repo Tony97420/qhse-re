@@ -3,9 +3,12 @@ import { prisma } from "./db";
 import type { Ctx } from "./context";
 import { daysFrom, stockAlert } from "./format";
 import { estClose } from "./modules";
+import { traiterEcheancesEchues } from "./plan";
 
 export async function dashboardData(ctx: Ctx) {
   const org = { organizationId: ctx.orgId };
+  // Les échéances du parc dépassées entrent au plan d’actions.
+  if (ctx.role !== "salarie") await traiterEcheancesEchues(ctx);
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
   const [lastAccident, actions, sigMonth, risques, equipements, stock, evenements, recentSig] = await Promise.all([
@@ -31,6 +34,15 @@ export async function dashboardData(ctx: Ctx) {
     : new Set<string | null>();
   const nonControles = tracteurs.filter((t) => !faits.has(t.id));
 
+  const echeances = await prisma.echeance.findMany({
+    where: { ...org, dateLimite: { lte: new Date(today.getTime() + 30 * 86_400_000) }, OR: [{ statut: null }, { statut: { not: "Fait" } }] },
+    orderBy: { dateLimite: "asc" },
+    take: 50,
+  });
+  const immat = new Map(
+    (await prisma.vehicule.findMany({ where: { ...org, id: { in: echeances.map((e) => e.vehiculeId) } }, select: { id: true, immatriculation: true } })).map((v) => [v.id, v.immatriculation]),
+  );
+
   const open = actions.filter((a) => !estClose(a.statut));
   const late = open.filter((a) => (daysFrom(a.echeance) ?? 1) < 0);
   const byOrigin = new Map<string, number>();
@@ -43,6 +55,7 @@ export async function dashboardData(ctx: Ctx) {
       { label: `Métrologie : ${e.nom}`, date: e.prochaineMetrologie, href: `/equipements/${e.id}`, who: e.emplacement ?? "" },
     ]),
     ...risques.map((r) => ({ label: `Révision DUER : ${r.unite}`, date: r.revision, href: `/risques/${r.id}`, who: r.responsable ?? "" })),
+    ...echeances.map((e) => ({ label: `${e.nature} : ${immat.get(e.vehiculeId) ?? "véhicule"}`, date: e.dateLimite, href: `/echeances/${e.id}`, who: e.operateur ?? "" })),
   ]
     .filter((x): x is typeof x & { date: Date } => x.date instanceof Date)
     .sort((a, b) => a.date.getTime() - b.date.getTime())
@@ -63,6 +76,7 @@ export async function dashboardData(ctx: Ctx) {
     recentSignalements: recentSig,
     stops,
     controles: { suivis: quotidiennes.length > 0, total: tracteurs.length, faits: tracteurs.length - nonControles.length, manquants: nonControles },
+    echeancesParc: { depassees: echeances.filter((e) => (daysFrom(e.dateLimite) ?? 1) < 0).length, sous30: echeances.length },
     ecartsControle: open.filter((a) => a.origine === "Contrôle").length,
   };
 }

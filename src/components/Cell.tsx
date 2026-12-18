@@ -23,7 +23,7 @@ export function RiskScore({ row }: { row: { gravite?: unknown; probabilite?: unk
   return <span className={`score t-${lvl.tone}`} title={lvl.label}>{s || "–"}</span>;
 }
 
-const DUE_FIELDS = new Set(["echeance", "revision", "prochaineMaintenance", "prochaineMetrologie", "finGarantie", "peremption", "prochaineEvaluation", "dateVerification"]);
+const DUE_FIELDS = new Set(["echeance", "revision", "prochaineMaintenance", "prochaineMetrologie", "finGarantie", "peremption", "prochaineEvaluation", "dateVerification", "dateLimite", "dateCT"]);
 
 export function Criticite({ row }: { row: Record<string, unknown> }) {
   const s = criticite(row);
@@ -40,7 +40,7 @@ export function Cell({ def, row, k, labels }: { def: ModuleDef; row: Row; k: str
   if (k === "score") return <RiskScore row={row as { gravite?: unknown; probabilite?: unknown }} />;
   if (k === "alerte") return <Badge value={stockAlert(row as { quantite?: unknown; seuil?: unknown; peremption?: unknown })} />;
   const v = row[k];
-  if (DUE_FIELDS.has(k)) return <DueDate value={v} done={k === "dateVerification" ? !!row.verdict : estClose(row.statut) || row.statut === "Clôturé"} />;
+  if (DUE_FIELDS.has(k)) return <DueDate value={v} done={k === "dateVerification" ? !!row.verdict : estClose(row.statut) || row.statut === "Clôturé" || row.statut === "Fait"} />;
   if (v instanceof Date) return <>{frDate(v)}</>;
   if (k === def.statusField || k === "gravite" || k === "applicable" || k === "verdict" || (def.key === "evenements" && k === "type")) return <Badge value={String(v ?? "")} />;
   if (v === null || v === undefined) return null;

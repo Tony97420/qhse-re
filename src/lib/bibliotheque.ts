@@ -241,4 +241,34 @@ export const BIBLIOTHEQUE: ModeleBibliotheque[] = [
       ],
     },
   },
+  {
+    modele: "lavage-citerne-jet",
+    description: "Attestation de lavage et d’inspection d’une citerne carburant Jet A1, signée par le salarié.",
+    titre: "Attestation de lavage et d’inspection citerne Jet A1",
+    code: "LAVAGE JET",
+    categorie: "Inspection",
+    frequence: "Ponctuelle",
+    cible: "vehicule",
+    actif: true,
+    structure: {
+      consigne:
+        "Lavage et inspection selon les normes NF EN 13012, NF EN 12369 et NF EN 12972 avant le transport de carburant Jet A1. Une citerne avec un écart n’est pas apte au transport de Jet A1 tant que l’écart n’est pas levé.",
+      reponses: ["conforme", "non_conforme"],
+      signature: true,
+      entete: [
+        { id: "salarie", libelle: "Salarié qui a réalisé le lavage", type: "texte", obligatoire: true },
+        { id: "remise", libelle: "Date de remise", type: "date", obligatoire: true },
+      ],
+      eliminatoires: [],
+      bareme: [],
+      sections: [
+        sec("Lavage et inspection", [
+          it("Structure de la citerne", { aide: "Absence de fissures, de déformations ou de tout autre dommage compromettant la sécurité et l’intégrité de la citerne", commentaire: "si_ecart" }),
+          it("Lavage des flexibles", { commentaire: "si_ecart" }),
+          it("Fonctionnement des dispositifs de sécurité (vannes, soupapes)", { commentaire: "si_ecart" }),
+          it("Vérification des tuyaux et accessoires", { aide: "Tuyaux, flexibles et autres accessoires : aucun risque de fuite ou de contamination", commentaire: "si_ecart" }),
+        ]),
+      ],
+    },
+  },
 ];

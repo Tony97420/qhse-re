@@ -28,7 +28,16 @@ export const RUBRIQUES: Record<RubriqueKey, { label: string; entrees: Entree[] }
   },
   ressources: {
     label: "Ressources",
-    entrees: [m("sites"), m("vehicules"), m("prestataires", "Partenaires"), m("equipements", "Équipements"), m("stock")],
+    entrees: [
+      m("vehicules"),
+      m("echeances", "Échéances parc"),
+      m("sites"),
+      m("personnes"),
+      m("societes", "Sociétés"),
+      m("prestataires", "Partenaires"),
+      m("equipements", "Équipements"),
+      m("stock"),
+    ],
   },
   reglages: {
     label: "Réglages",

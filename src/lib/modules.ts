@@ -17,6 +17,8 @@ export type Field = {
   numeric?: boolean;
   /** Intertitre affiché avant ce champ dans le formulaire. */
   section?: string;
+  /** Propose les noms de l’annuaire (référentiel Personnes) pendant la saisie. */
+  suggest?: "personnes";
 };
 
 export type ModuleKey =
@@ -35,13 +37,16 @@ export type ModuleKey =
   | "vehicules"
   | "prestataires"
   | "constats"
-  | "exigences";
+  | "exigences"
+  | "societes"
+  | "personnes"
+  | "echeances";
 
 export type ModuleDef = {
   key: ModuleKey;
   model:
     | "risque" | "signalement" | "evenement" | "planPrevention" | "exposition" | "action" | "document" | "equipement" | "article"
-    | "stopWork" | "intervention" | "site" | "vehicule" | "prestataire" | "constat" | "exigence";
+    | "stopWork" | "intervention" | "site" | "vehicule" | "prestataire" | "constat" | "exigence" | "societe" | "personne" | "echeance";
   title: string;
   one: string;
   feminine?: boolean;
@@ -136,6 +141,21 @@ export const THEMES_VEILLE = [
   "Autre",
 ] as const;
 
+export const NATURES_ECHEANCE = [
+  "Visite technique",
+  "Contrôle du limiteur de vitesse",
+  "Chronotachygraphe",
+  "Contrôle périodique des extincteurs",
+  "VGP (vérification générale périodique)",
+  "Contrôle préventif",
+  "Essais de freinage",
+  "Safe to Operate",
+  "Chaînes de levage",
+  "Sondes anti-débordement",
+  "Épreuve ou inspection de citerne (ADR)",
+  "Autre",
+] as const;
+
 export const MODULES: Record<ModuleKey, ModuleDef> = {
   risques: {
     key: "risques",
@@ -158,7 +178,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
       { key: "gravite", label: "Gravité", type: "select", options: ["1", "2", "3", "4"], hint: "1 = sans arrêt, 4 = grave ou mortel" },
       { key: "probabilite", label: "Probabilité", type: "select", options: ["1", "2", "3", "4"], hint: "1 = très rare, 4 = fréquent" },
       { key: "mesures", label: "Mesures de prévention existantes", type: "textarea", full: true },
-      { key: "responsable", label: "Responsable", type: "text" },
+      { key: "responsable", label: "Responsable", type: "text", suggest: "personnes" },
       { key: "revision", label: "Prochaine révision", type: "date" },
     ],
     columns: ["unite", "danger", "score", "responsable", "revision"],
@@ -182,6 +202,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     fields: [
       { key: "date", label: "Date", type: "date", required: true },
       { key: "lieu", label: "Lieu", type: "text", required: true },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "description", label: "Ce que vous avez vu", type: "textarea", full: true, required: true },
       { key: "gravite", label: "Gravité perçue", type: "select", options: ["Faible", "Moyenne", "Élevée"] },
       { key: "photoId", label: "Photo", type: "photo", full: true },
@@ -210,6 +231,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
       { key: "date", label: "Date", type: "date", required: true },
       { key: "heure", label: "Heure", type: "time" },
       { key: "type", label: "Type", type: "select", options: TYPES_EVENEMENT, required: true },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "siteId", label: "Site", type: "ref", ref: "sites" },
       { key: "vehiculeId", label: "Véhicule", type: "ref", ref: "vehicules" },
       { key: "lieu", label: "Lieu précis", type: "text", hint: "Adresse, client, quai…" },
@@ -289,14 +311,14 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
       { key: "type", label: "Type d’action", type: "select", options: ["Corrective", "Préventive", "Curative"] },
       { key: "origine", label: "Origine", type: "select", options: ["DUER", "Situation dangereuse", "Accident", "Contrôle", "Stop work", "Audit", "Non-conformité", "Plan de prévention", "Veille réglementaire", "Autre"] },
       { key: "reference", label: "Référence liée", type: "text" },
-      { key: "responsable", label: "Responsable", type: "text" },
+      { key: "responsable", label: "Responsable", type: "text", suggest: "personnes" },
       { key: "echeance", label: "Échéance", type: "date" },
       { key: "priorite", label: "Priorité", type: "select", options: ["Basse", "Normale", "Haute"] },
       { key: "statut", label: "État", type: "select", options: ETATS_ACTION },
       { key: "actionClient", label: "Action demandée au client", type: "textarea", full: true },
       { key: "resultat", label: "Résultat", type: "textarea", full: true },
       { key: "dateCloture", label: "Date de clôture", type: "date", section: "Clôture et efficacité", hint: "Remplie seule à la clôture" },
-      { key: "cloturePar", label: "Clôturée par", type: "text" },
+      { key: "cloturePar", label: "Clôturée par", type: "text", suggest: "personnes" },
       { key: "dateVerification", label: "Vérification de l’efficacité prévue le", type: "date", hint: "Par défaut 30 jours après la clôture" },
       { key: "verdict", label: "Efficacité", type: "select", options: VERDICTS },
       { key: "efficacite", label: "Constat de vérification", type: "textarea", full: true },
@@ -390,6 +412,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     fields: [
       { key: "lieu", label: "Où ?", type: "text", required: true, hint: "Station, dépôt, client, route…" },
       { key: "motif", label: "Pourquoi ?", type: "select", options: MOTIFS_STOP, required: true },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "description", label: "Précisions", type: "textarea", full: true },
       { key: "siteId", label: "Site", type: "ref", ref: "sites" },
       { key: "vehiculeId", label: "Véhicule", type: "ref", ref: "vehicules" },
@@ -423,6 +446,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     reporterThanks: "Merci, votre demande d’intervention a bien été envoyée.",
     fields: [
       { key: "vehiculeId", label: "Véhicule concerné", type: "ref", ref: "vehicules" },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "urgence", label: "Urgence", type: "select", options: ["Faible", "Moyenne", "Urgente"], required: true, hint: "Urgente = intervention immédiate" },
       { key: "description", label: "Problème rencontré", type: "textarea", full: true, required: true },
       { key: "localisation", label: "Où se trouve le véhicule ?", type: "text", required: true },
@@ -445,9 +469,10 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     statusField: "statut",
     fields: [
       { key: "nom", label: "Nom", type: "text", required: true },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "type", label: "Type", type: "select", options: ["Dépôt", "Station-service", "Agence", "Site client", "Autre"] },
       { key: "adresse", label: "Adresse", type: "text", full: true },
-      { key: "responsable", label: "Responsable", type: "text" },
+      { key: "responsable", label: "Responsable", type: "text", suggest: "personnes" },
       { key: "statut", label: "Statut", type: "select", options: ["Actif", "Inactif"] },
     ],
     columns: ["nom", "type", "adresse", "responsable", "statut"],
@@ -464,15 +489,22 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     statusField: "etat",
     fields: [
       { key: "immatriculation", label: "Immatriculation", type: "text", required: true },
+      { key: "codeParc", label: "Code parc", type: "text" },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "type", label: "Type", type: "select", options: TYPES_VEHICULE, required: true },
       { key: "marque", label: "Marque et modèle", type: "text" },
+      { key: "categorie", label: "Catégorie", type: "text", hint: "Tracteur carburant, citerne Jet, grue…" },
+      { key: "secteur", label: "Secteur", type: "text" },
       { key: "siteId", label: "Site de rattachement", type: "ref", ref: "sites" },
       { key: "prestataireId", label: "Transporteur sous-traitant", type: "ref", ref: "prestataires", hint: "Vide si le véhicule est à vous" },
       { key: "flexibles", label: "Équipé de flexibles", type: "select", options: ["Oui", "Non"], hint: "Active les points flexibles, câble de terre, bac à égouttures" },
       { key: "attelage", label: "Attelage à sellette", type: "select", options: ["Oui", "Non"], hint: "Active les points attelage et scellé de sellette" },
       { key: "etat", label: "État", type: "select", options: ["En service", "Immobilisé", "Hors parc"] },
+      { key: "dateMEC", label: "Mise en circulation", type: "date" },
+      { key: "dateCT", label: "Prochain contrôle technique", type: "date" },
+      { key: "compteur", label: "Compteur (km ou heures)", type: "int" },
     ],
-    columns: ["immatriculation", "type", "marque", "siteId", "etat"],
+    columns: ["immatriculation", "codeParc", "type", "societeId", "dateCT", "etat"],
     defaultSort: { key: "immatriculation", dir: "asc" },
   },
   prestataires: {
@@ -511,13 +543,14 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
       { key: "date", label: "Date", type: "date", required: true },
       { key: "heure", label: "Heure", type: "time" },
       { key: "categorie", label: "Catégorie", type: "select", options: CATEGORIES, required: true },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
       { key: "rattrapage", label: "Rattrapage", type: "select", options: ["Oui", "Non"], hint: "Session de rattrapage (Toolbox, REX, causerie…)" },
       { key: "typeControle", label: "Type de contrôle", type: "text", hint: "Mensuel, avant départ dépôt, ADR…" },
       { key: "clientId", label: "Client impacté", type: "ref", ref: "prestataires" },
       { key: "siteId", label: "Site", type: "ref", ref: "sites" },
       { key: "vehiculeId", label: "Véhicule", type: "ref", ref: "vehicules" },
       { key: "lieu", label: "Lieu", type: "text" },
-      { key: "declarant", label: "Déclarant", type: "text" },
+      { key: "declarant", label: "Déclarant", type: "text", suggest: "personnes" },
       { key: "reclamation", label: "Réclamation client", type: "select", options: ["Oui", "Non"] },
       { key: "typeEvenement", label: "Type d’événement", type: "select", options: TYPES_EVENEMENT },
       { key: "description", label: "Description des faits", type: "textarea", full: true },
@@ -533,11 +566,82 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
       { key: "referenceDoc", label: "Référence documentaire", type: "text" },
       { key: "statut", label: "Statut", type: "select", options: ["Ouvert", "En traitement", "Clôturé"], section: "Suivi" },
       { key: "dateCloture", label: "Date de clôture", type: "date" },
-      { key: "cloturePar", label: "Clôturé par", type: "text" },
+      { key: "cloturePar", label: "Clôturé par", type: "text", suggest: "personnes" },
       { key: "commentaires", label: "Commentaires", type: "textarea", full: true },
     ],
     columns: ["numero", "date", "categorie", "description", "criticite", "statut"],
     defaultSort: { key: "date", dir: "desc" },
+  },
+  societes: {
+    key: "societes",
+    model: "societe",
+    title: "Sociétés du groupe",
+    one: "société",
+    feminine: true,
+    intro: "Les sociétés du groupe. Chaque fiche (véhicule, site, constat, incident…) est rattachée à une société et se filtre par société.",
+    group: "Référentiel",
+    titleField: "nom",
+    statusField: "statut",
+    fields: [
+      { key: "nom", label: "Raison sociale", type: "text", required: true },
+      { key: "code", label: "Code court", type: "text", hint: "SRTI, RR…" },
+      { key: "type", label: "Type", type: "select", options: ["Groupe", "Filiale"], hint: "Le logo du groupe s’affiche en tête d’écran" },
+      { key: "logoId", label: "Logo", type: "photo", full: true },
+      { key: "adresse", label: "Adresse", type: "text", full: true },
+      { key: "telephone", label: "Téléphone", type: "text" },
+      { key: "email", label: "E-mail", type: "text" },
+      { key: "statut", label: "Statut", type: "select", options: ["Active", "Inactive"] },
+    ],
+    columns: ["nom", "code", "type", "telephone", "statut"],
+    defaultSort: { key: "nom", dir: "asc" },
+  },
+  personnes: {
+    key: "personnes",
+    model: "personne",
+    title: "Personnes",
+    one: "personne",
+    feminine: true,
+    intro: "L’annuaire du personnel. Les noms sont proposés dans les champs responsable, déclarant et clôturé par.",
+    group: "Référentiel",
+    titleField: "nom",
+    statusField: "statut",
+    fields: [
+      { key: "nom", label: "Nom et prénom", type: "text", required: true },
+      { key: "societeId", label: "Société", type: "ref", ref: "societes" },
+      { key: "service", label: "Service", type: "text", hint: "ADR/TMD, container, levage, maintenance…" },
+      { key: "fonction", label: "Fonction", type: "text" },
+      { key: "telephone", label: "Téléphone professionnel", type: "text" },
+      { key: "email", label: "E-mail professionnel", type: "text" },
+      { key: "statut", label: "Statut", type: "select", options: ["Actif", "Parti"] },
+    ],
+    columns: ["nom", "societeId", "service", "telephone", "statut"],
+    defaultSort: { key: "nom", dir: "asc" },
+  },
+  echeances: {
+    key: "echeances",
+    model: "echeance",
+    title: "Échéances du parc",
+    one: "échéance",
+    feminine: true,
+    intro: "Visites techniques, limiteurs, chronotachygraphes, extincteurs, VGP… Une échéance dépassée crée un constat et une action.",
+    group: "Référentiel",
+    titleField: "nature",
+    statusField: "statut",
+    actionOrigin: "Contrôle",
+    defaultStatus: "À planifier",
+    fields: [
+      { key: "vehiculeId", label: "Véhicule", type: "ref", ref: "vehicules", required: true },
+      { key: "nature", label: "Nature", type: "select", options: NATURES_ECHEANCE, required: true },
+      { key: "dateLimite", label: "Date limite", type: "date", required: true },
+      { key: "datePrecedente", label: "Date du précédent contrôle", type: "date" },
+      { key: "rdvDate", label: "Rendez-vous le", type: "date" },
+      { key: "rdvHeure", label: "Heure du rendez-vous", type: "time" },
+      { key: "operateur", label: "Organisme ou atelier", type: "text" },
+      { key: "statut", label: "Statut", type: "select", options: ["À planifier", "RDV pris", "Fait"] },
+      { key: "observations", label: "Observations", type: "textarea", full: true },
+    ],
+    columns: ["vehiculeId", "nature", "dateLimite", "rdvDate", "statut"],
+    defaultSort: { key: "dateLimite", dir: "asc" },
   },
   exigences: {
     key: "exigences",
@@ -562,7 +666,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
       { key: "applicable", label: "Applicable à l’entreprise", type: "select", options: ["À évaluer", "Applicable", "Non applicable"], section: "Évaluation" },
       { key: "conformite", label: "Conformité", type: "select", options: ["À évaluer", "Conforme", "Partiellement conforme", "Non conforme", "Sans objet"] },
       { key: "preuve", label: "Preuve de conformité", type: "textarea", full: true, hint: "Document, enregistrement, contrôle" },
-      { key: "responsable", label: "Responsable", type: "text" },
+      { key: "responsable", label: "Responsable", type: "text", suggest: "personnes" },
       { key: "prochaineEvaluation", label: "Prochaine évaluation", type: "date" },
       { key: "commentaires", label: "Commentaires", type: "textarea", full: true },
     ],
@@ -575,7 +679,7 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
 export const MODULE_ORDER: ModuleKey[] = [
   "stopwork", "signalements", "evenements", "interventions",
   "risques", "prevention", "expositions", "constats", "actions", "exigences", "documents", "equipements", "stock",
-  "sites", "vehicules", "prestataires",
+  "sites", "vehicules", "echeances", "personnes", "societes", "prestataires",
 ];
 
 export const COLUMN_LABELS: Record<string, string> = { score: "Score", alerte: "Alerte", criticite: "Criticité", famille: "Famille" };

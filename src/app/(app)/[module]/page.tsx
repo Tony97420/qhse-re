@@ -23,6 +23,8 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
   const sp = await searchParams;
   const q = String(sp.q ?? "").trim().toLowerCase();
   const filtre = String(sp.filtre ?? "");
+  const societe = String(sp.societe ?? "");
+  const parSociete = def.fields.some((f) => f.key === "societeId");
 
   // Le salarié ne voit que les documents diffusés et ses propres signalements.
   const where: Record<string, unknown> = {};
@@ -36,6 +38,7 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
   const statuses = statusKey ? [...new Set(all.map((r) => r[statusKey]).filter(Boolean).map(String))] : [];
   let rows = all.filter((r) => {
     if (filtre && statusKey && r[statusKey] !== filtre) return false;
+    if (societe && r.societeId !== societe) return false;
     if (!q) return true;
     return def.fields.some((f) => String(r[f.key] ?? "").toLowerCase().includes(q));
   });
@@ -84,6 +87,12 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
               <select name="filtre" defaultValue={filtre} aria-label="Filtrer">
                 <option value="">Tous</option>
                 {statuses.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            )}
+            {parSociete && (refs.societes?.length ?? 0) > 1 && (
+              <select name="societe" defaultValue={societe} aria-label="Société">
+                <option value="">Toutes sociétés</option>
+                {refs.societes!.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
             )}
             <button className="btn btn-ghost" type="submit">Filtrer</button>

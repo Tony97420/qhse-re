@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { RecordForm, type Initial } from "@/components/RecordForm";
+import { Badge, DueDate } from "@/components/Cell";
 import { getCtx } from "@/lib/context";
 import { frDate, isoDate } from "@/lib/format";
 import { MODULES, isModuleKey, type ModuleKey } from "@/lib/modules";
@@ -97,6 +98,16 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
       </p>
     ) : null;
 
+  // Annuaire proposé dans les champs de noms.
+  const personnes = def.fields.some((f) => f.suggest)
+    ? (await prisma.personne.findMany({ where: { organizationId: ctx.orgId, OR: [{ statut: null }, { statut: { not: "Parti" } }] }, select: { nom: true }, orderBy: { nom: "asc" } })).map((x) => x.nom)
+    : [];
+  // Échéances d’un véhicule.
+  const echeances =
+    module === "vehicules" && row
+      ? await prisma.echeance.findMany({ where: { organizationId: ctx.orgId, vehiculeId: row.id }, orderBy: { dateLimite: { sort: "asc", nulls: "last" } } })
+      : [];
+
   const title = isNew ? `${def.feminine ? "Nouvelle" : "Nouveau"} ${def.one}` : String(row?.[def.titleField] ?? def.one);
   const sp = await searchParams;
 
@@ -122,7 +133,35 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
         refs={refs}
         saved={!!sp.ok}
         linkedActions={linkedActions.map((a) => ({ id: a.id, titre: a.titre, statut: a.statut ?? "", responsable: a.responsable ?? "", echeance: a.echeance }))}
-        aside={aside}
+        aside={
+          <>
+            {aside}
+            {module === "vehicules" && row && (
+              <section style={{ marginTop: 32 }}>
+                <h2>Échéances</h2>
+                {echeances.length === 0 ? (
+                  <p className="muted">Aucune échéance enregistrée.</p>
+                ) : (
+                  <ul className="feed">
+                    {echeances.map((e) => (
+                      <li key={e.id} style={{ justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                        <Link href={`/echeances/${e.id}`}>{e.nature}</Link>
+                        <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                          <DueDate value={e.dateLimite} done={e.statut === "Fait"} />
+                          <Badge value={e.statut ?? ""} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {can(ctx.role, "create", "echeances") && (
+                  <Link className="btn btn-ghost btn-sm" href={`/echeances/nouveau?vehiculeId=${row.id}`} style={{ marginTop: 12 }}>Ajouter une échéance</Link>
+                )}
+              </section>
+            )}
+          </>
+        }
+        personnes={personnes}
       />
     </div>
   );
