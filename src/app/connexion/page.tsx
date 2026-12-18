@@ -7,8 +7,8 @@ import { SignInForm } from "./SignInForm";
 export const metadata: Metadata = { title: "Connexion" };
 
 export default async function Page({ searchParams }: PageProps<"/connexion">) {
+  const { erreur } = await searchParams; // lu en premier : page rendue à chaque requête
   if ((await prisma.organization.count()) === 0) redirect("/installation");
-  const { erreur } = await searchParams;
   return (
     <div className="auth">
       <AuthArt />

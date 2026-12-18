@@ -1,0 +1,82 @@
+# Met à jour le serveur LWS à chaque fusion sur main.
+# Inactif tant que les secrets LWS_HOST, LWS_SSH_KEY et LWS_KNOWN_HOSTS ne sont pas renseignés
+# (Settings › Secrets and variables › Actions). Voir docs/DEPLOIEMENT.md.
+name: Déploiement LWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploiement-lws
+  cancel-in-progress: false
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LWS_HOST: ${{ secrets.LWS_HOST }}
+      LWS_USER: ${{ secrets.LWS_USER || 'qhse' }}
+      LWS_DOMAIN: ${{ secrets.LWS_DOMAIN || 'qhse.re' }}
+    steps:
+      - name: Serveur configuré ?
+        id: pret
+        run: |
+          if [ -n "$LWS_HOST" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "Secrets LWS absents : déploiement ignoré."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.pret.outputs.ok
+
+      - name: Clé SSH
+        if: steps.pret.outputs.ok
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.LWS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.LWS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Envoi du code
+        if: steps.pret.outputs.ok
+        run: |
+          rsync -az --delete \
+            --exclude .git --exclude node_modules --exclude test-results \
+            --exclude deploy/.env --exclude deploy/backups --exclude deploy/import \
+            ./ "$LWS_USER@$LWS_HOST:qhse-re/"
+
+      - name: Mise à jour des conteneurs
+        if: steps.pret.outputs.ok
+        run: |
+          ssh "$LWS_USER@$LWS_HOST" LWS_DOMAIN="$LWS_DOMAIN" sh -s <<'SCRIPT'
+          set -eu
+          cd ~/qhse-re/deploy
+          # Premier passage : secrets générés sur le serveur, jamais affichés ni transmis.
+          if [ ! -f .env ]; then
+            umask 077
+            {
+              echo "DOMAIN=$LWS_DOMAIN"
+              echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+              echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)"
+              echo "CRON_SECRET=$(openssl rand -hex 24)"
+              echo "RETENTION_DAYS=30"
+              echo "LEGIFRANCE_CLIENT_ID="
+              echo "LEGIFRANCE_CLIENT_SECRET="
+            } > .env
+            echo "Fichier deploy/.env créé."
+          fi
+          mkdir -p backups import
+          docker compose up -d --build --remove-orphans
+          docker image prune -f > /dev/null
+          docker compose ps
+          SCRIPT
+
+      - name: Vérification en ligne
+        if: steps.pret.outputs.ok
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://$LWS_DOMAIN/connexion" || true)
+            if [ "$code" = "200" ]; then echo "En ligne : https://$LWS_DOMAIN"; exit 0; fi
+            sleep 10
+          done
+          echo "Le site ne répond pas (dernier code : $code)"; exit 1

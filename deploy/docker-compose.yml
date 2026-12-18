@@ -30,6 +30,36 @@ services:
       LEGIFRANCE_CLIENT_SECRET: ${LEGIFRANCE_CLIENT_SECRET:-}
       CRON_SECRET: ${CRON_SECRET:-}
 
+  # Tâche hebdomadaire de veille réglementaire (lundi 7 h à La Réunion = 3 h UTC).
+  # Sans identifiants Légifrance, l’appel est simplement sans effet.
+  veille:
+    image: alpine:3.22
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      CRON_SECRET: ${CRON_SECRET:-}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        echo "0 3 * * 1 [ -n \"$$CRON_SECRET\" ] && wget -q -O /dev/null --header \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/veille" | crontab -
+        exec crond -f -l 8
+
+  # Outils ponctuels (reprise des fichiers Excel) : docker compose --profile outils run --rm outils …
+  outils:
+    profiles: [outils]
+    build:
+      context: ..
+      target: build
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://qhse:${POSTGRES_PASSWORD}@db:5432/qhse
+    volumes:
+      - ./import:/import:ro
+    working_dir: /app
+
   caddy:
     image: caddy:2
     restart: unless-stopped
