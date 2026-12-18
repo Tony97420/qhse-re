@@ -1,21 +1,22 @@
 import { Sidebar } from "@/components/Sidebar";
+import { SectionTabs } from "@/components/SectionTabs";
 import { getCtx } from "@/lib/context";
-import { MODULE_ORDER } from "@/lib/modules";
-import { ROLE_LABELS, can, canManageUsers, canSeeJournal, ownOnly } from "@/lib/permissions";
+import { rubriquesPour } from "@/lib/navigation";
+import { ROLE_LABELS, can, ownOnly } from "@/lib/permissions";
 import { repo } from "@/lib/records";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const ctx = await getCtx();
-  const visible = MODULE_ORDER.filter((m) => can(ctx.role, "read", m));
+  const rubriques = rubriquesPour(ctx.role);
+  const modules = rubriques.flatMap((r) => r.onglets.map((o) => o.module).filter((x) => x !== undefined));
   const counts = await Promise.all(
-    visible.map((m) =>
+    modules.map((m) =>
       repo(m).count({
         where: {
           organizationId: ctx.orgId,
           ...(ownOnly(ctx.role, m) ? { createdById: ctx.userId } : {}),
-          // Pour le stop work, le compteur montre les arrêts en cours.
+          // Ce qui demande une suite : arrêts en cours, actions et constats ouverts, textes à évaluer.
           ...(m === "stopwork" ? { statut: "Arrêt en cours" } : {}),
-          // Plan d’actions et constats : ce qui reste ouvert ; veille : ce qui reste à évaluer.
           ...(m === "actions" ? { OR: [{ statut: null }, { statut: { not: "Clôturée" } }] } : {}),
           ...(m === "constats" ? { OR: [{ statut: null }, { statut: { not: "Clôturé" } }] } : {}),
           ...(m === "exigences" ? { applicable: "À évaluer" } : {}),
@@ -23,18 +24,37 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       }),
     ),
   );
+  const count = new Map(modules.map((m, i) => [m, counts[i]]));
+  for (const r of rubriques) {
+    for (const o of r.onglets) {
+      if (!o.module) continue;
+      // Les compteurs ne s’affichent que là où ils signalent quelque chose à faire.
+      if (["stopwork", "actions", "constats", "exigences"].includes(o.module)) o.count = count.get(o.module);
+      if (o.module === "stopwork") o.hot = (o.count ?? 0) > 0;
+    }
+    if (r.key === "suivre") {
+      const stops = count.get("stopwork") ?? 0;
+      r.count = stops || count.get("actions");
+      r.hot = stops > 0;
+    }
+    if (r.key === "conformite") r.count = count.get("exigences") || undefined;
+  }
+
   return (
     <div className="shell">
       <Sidebar
-        modules={visible.map((key, i) => ({ key, count: counts[i] }))}
-        showUsers={canManageUsers(ctx.role)}
-        showGrilles={can(ctx.role, "read", "grilles")}
-        showJournal={canSeeJournal(ctx.role)}
+        rubriques={rubriques}
+        salarie={ctx.role === "salarie"}
+        peutDeclarer={can(ctx.role, "create", "releves")}
+        voitDocuments={can(ctx.role, "read", "documents")}
         userName={ctx.userName}
         roleLabel={ROLE_LABELS[ctx.role]}
         orgName={ctx.orgName}
       />
-      <main className="main">{children}</main>
+      <main className="main">
+        <SectionTabs rubriques={rubriques} />
+        {children}
+      </main>
     </div>
   );
 }
