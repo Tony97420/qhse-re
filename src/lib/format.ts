@@ -18,10 +18,10 @@ export function daysFrom(d: unknown): number | null {
 export type Tone = "critical" | "high" | "medium" | "ok" | "info" | "";
 
 const TONES: [RegExp, Tone][] = [
-  [/^(Élevée|Haute|Hors service|Accident du travail|Nouveau|À analyser|Rupture|Périmé|En retard)$/, "critical"],
-  [/^(Moyenne|En cours|En analyse|Vérification|Approbation|En maintenance|Accident de trajet|Stock bas|Bientôt périmé|À faire)$/, "high"],
-  [/^(Brouillon|Rédaction|Presqu’accident|Soin bénin|Normale)$/, "medium"],
-  [/^(Fait|Clos|Traité|Diffusé|En service|Terminé|Signé|Analysé|OK|Faible|Basse)$/, "ok"],
+  [/^(Élevée|Haute|Hors service|Accident du travail|Accident de la route|Déversement|Incendie, explosion|Nouveau|Nouvelle|À analyser|Rupture|Périmé|En retard|Arrêt en cours|Urgente|Immobilisé|Non conforme|Éliminé|Insuffisant)$/, "critical"],
+  [/^(Moyenne|En cours|En analyse|Vérification|Approbation|En maintenance|Accident de trajet|Stock bas|Bientôt périmé|À faire|À reporter|Reprise autorisée)$/, "high"],
+  [/^(Brouillon|Rédaction|Presqu’accident|Soin bénin|Normale|Passable|Archivée)$/, "medium"],
+  [/^(Fait|Clos|Traité|Diffusé|En service|Terminé|Signé|Analysé|OK|Faible|Basse|Réalisée|Actif|Conforme|Assez bien|Très bien)$/, "ok"],
 ];
 
 export function toneOf(v: string): Tone {

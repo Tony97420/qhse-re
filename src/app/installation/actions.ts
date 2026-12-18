@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/db";
 import { addMember, createUserWithPassword } from "@/lib/users";
+import { installerBibliotheque } from "@/lib/releves";
 
 export type SetupState = { error?: string; done?: boolean } | undefined;
 
@@ -18,6 +19,8 @@ export async function setup(_prev: SetupState, fd: FormData): Promise<SetupState
     const slug = company.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "entreprise";
     const org = await prisma.organization.create({ data: { id: crypto.randomUUID(), name: company, slug, createdAt: new Date() } });
     await addMember(org.id, user.id, "admin");
+    // Les grilles prêtes à l’emploi sont proposées dès le départ.
+    await installerBibliotheque(org.id, user.id);
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erreur à l’installation." };
   }

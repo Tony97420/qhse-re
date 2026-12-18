@@ -2,6 +2,11 @@
 
 Logiciel de gestion QHSE (qualité, hygiène, sécurité, environnement), multi-entreprises.
 
+**Terrain** : contrôles par grilles (quotidien, hebdomadaire, mensuel des citernes, évaluation de conduite
+Vivo Energy), saisie point par point sur téléphone avec signature, écarts transformés en actions ; éditeur de
+grilles sans développement ; stop work avec alerte au tableau de bord ; fiche d’incident élargie ; demandes
+d’intervention ; sites, flotte et sous-traitants.
+
 **Modules** : tableau de bord, évaluation des risques (DUER), situations dangereuses avec photo,
 accidents et incidents, plans de prévention, suivi des expositions, plan d’actions, documents
 qualité (codification et versions), équipements et maintenance, stock, écran d’affichage,

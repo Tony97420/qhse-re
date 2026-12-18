@@ -29,10 +29,12 @@ export default async function JournalPage() {
                 <tr key={r.id}>
                   <td data-label="Date">{r.createdAt.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: process.env.TZ_AFFICHAGE ?? "Indian/Reunion" })}</td>
                   <td data-label="Personne">{r.userName}</td>
-                  <td data-label="Module">{isModuleKey(r.module) ? MODULES[r.module].title : r.module}</td>
+                  <td data-label="Module">{isModuleKey(r.module) ? MODULES[r.module].title : r.module === "releves" ? "Contrôles" : r.module === "grilles" ? "Grilles" : r.module}</td>
                   <td data-label="Opération">{r.operation}</td>
                   <td data-label="Fiche">
-                    {isModuleKey(r.module) && r.operation !== "suppression" ? <Link href={`/${r.module}/${r.recordId}`}>{r.resume || "Ouvrir"}</Link> : r.resume}
+                    {(isModuleKey(r.module) || r.module === "releves" || (r.module === "grilles" && r.recordId.startsWith("c"))) && r.operation !== "suppression" ? (
+                      <Link href={`/${r.module === "releves" ? "controles" : r.module}/${r.recordId}`}>{r.resume || "Ouvrir"}</Link>
+                    ) : r.resume}
                   </td>
                 </tr>
               ))}

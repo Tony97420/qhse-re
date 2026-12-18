@@ -1,4 +1,4 @@
-import type { ModuleKey } from "./modules";
+import { MODULES, type ModuleKey } from "./modules";
 
 export const ROLES = ["admin", "animateur", "manager", "salarie"] as const;
 export type Role = (typeof ROLES)[number];
@@ -14,18 +14,38 @@ export function asRole(r: string | null | undefined): Role {
   return (ROLES as readonly string[]).includes(r ?? "") ? (r as Role) : "salarie";
 }
 
-/** Le salarié signale et consulte les documents diffusés. Le manager lit tout et pilote les actions. */
-export function can(role: Role, op: "read" | "create" | "update" | "delete", mod: ModuleKey): boolean {
+/** Domaines hors modules génériques : modèles de grilles et grilles remplies (relevés). */
+export type Area = ModuleKey | "grilles" | "releves";
+export type Op = "read" | "create" | "update" | "delete";
+
+/** Modules que le manager peut créer et modifier (il lit tout, ne supprime rien). */
+const MANAGER_WRITE: Area[] = ["actions", "signalements", "evenements", "stopwork", "interventions", "sites", "vehicules", "prestataires", "releves"];
+
+/**
+ * Le salarié déclare (signalement, incident, stop work, demande d’intervention), remplit les grilles
+ * et consulte les documents diffusés. Il ne voit que ses propres déclarations et relevés.
+ */
+export function can(role: Role, op: Op, area: Area): boolean {
   if (role === "admin" || role === "animateur") return true;
   if (role === "manager") {
     if (op === "read") return true;
     if (op === "delete") return false;
-    return ["actions", "signalements", "evenements"].includes(mod);
+    return MANAGER_WRITE.includes(area);
   }
   // salarié
-  if (mod === "signalements") return op === "read" || op === "create";
-  if (mod === "documents") return op === "read";
+  if (area === "releves") return op === "read" || op === "create";
+  if (area === "grilles") return false;
+  if (area === "documents") return op === "read";
+  if (MODULES[area].reporterFields) return op === "read" || op === "create";
   return false;
+}
+
+/** Le salarié ne voit que ce qu’il a lui-même déclaré dans les modules de déclaration. */
+export function ownOnly(role: Role, area: Area): boolean {
+  if (role !== "salarie") return false;
+  if (area === "releves") return true;
+  if (area === "grilles" || area === "documents") return false;
+  return !!MODULES[area].reporterFields;
 }
 
 export function canManageUsers(role: Role) {

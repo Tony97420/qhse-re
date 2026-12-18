@@ -5,29 +5,30 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LogOut, Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
-import { Gauge, MODULE_ICONS, Monitor, ScrollText, Users } from "./icons";
+import { ClipboardCheck, Gauge, LayoutList, MODULE_ICONS, Monitor, ScrollText, Users } from "./icons";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import { authClient } from "@/lib/auth-client";
 
 type Props = {
   modules: { key: ModuleKey; count: number }[];
   showUsers: boolean;
+  showGrilles: boolean;
   showJournal: boolean;
   userName: string;
   roleLabel: string;
   orgName: string;
 };
 
-export function Sidebar({ modules, showUsers, showJournal, userName, roleLabel, orgName }: Props) {
+export function Sidebar({ modules, showUsers, showGrilles, showJournal, userName, roleLabel, orgName }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
 
   const is = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
-  const link = (href: string, label: string, Icon: typeof Gauge, count?: number) => (
+  const link = (href: string, label: string, Icon: typeof Gauge, count?: number, hot = false) => (
     <Link key={href} href={href} onClick={() => setOpen(false)} className="navlink" aria-current={is(href) ? "page" : undefined}>
       <Icon size={18} strokeWidth={1.75} />
       {label}
-      {count !== undefined && <span className="count">{count}</span>}
+      {count !== undefined && <span className={hot ? "count hot" : "count"}>{count}</span>}
     </Link>
   );
 
@@ -36,7 +37,9 @@ export function Sidebar({ modules, showUsers, showJournal, userName, roleLabel, 
     const first = i === 0 || MODULES[modules[i - 1].key].group !== def.group;
     return [
       first ? <h6 key={`g-${def.group}`}>{def.group}</h6> : null,
-      link(`/${key}`, def.title, MODULE_ICONS[key], count),
+      // Les contrôles ouvrent la section Terrain : c’est le geste quotidien.
+      first && def.group === "Terrain" ? link("/controles", "Contrôles", ClipboardCheck) : null,
+      link(`/${key}`, def.title, MODULE_ICONS[key], count, key === "stopwork" && count > 0),
     ];
   });
 
@@ -66,7 +69,8 @@ export function Sidebar({ modules, showUsers, showJournal, userName, roleLabel, 
         {link("/", "Tableau de bord", Gauge)}
         {link("/affichage", "Écran d’affichage", Monitor)}
         {items}
-        {(showUsers || showJournal) && <h6>Administration</h6>}
+        {(showUsers || showJournal || showGrilles) && <h6>Administration</h6>}
+        {showGrilles && link("/grilles", "Grilles", LayoutList)}
         {showUsers && link("/utilisateurs", "Utilisateurs", Users)}
         {showJournal && link("/journal", "Journal d’activité", ScrollText)}
         <div className="side-foot">

@@ -79,6 +79,17 @@ export async function formToData(ctx: Ctx, def: ModuleDef, fd: FormData, allowed
     }
     const raw = String(fd.get(f.key) ?? "").trim();
     if (f.required && !raw) errors.push(`« ${f.label} » est obligatoire.`);
+    if (f.type === "ref") {
+      // Une référence doit désigner une fiche de la même entreprise.
+      if (raw && !(await getRecord(ctx, f.ref!, raw))) errors.push(`« ${f.label} » est introuvable.`);
+      data[f.key] = raw || null;
+      continue;
+    }
+    if (f.type === "time") {
+      if (raw && !/^\d{2}:\d{2}$/.test(raw)) errors.push(`« ${f.label} » doit être une heure.`);
+      data[f.key] = raw || null;
+      continue;
+    }
     if (f.type === "date") data[f.key] = raw ? parseDate(raw) : null;
     else if (f.type === "int" || (def.key === "risques" && (f.key === "gravite" || f.key === "probabilite"))) {
       const n = raw === "" ? null : Number.parseInt(raw, 10);
@@ -90,4 +101,26 @@ export async function formToData(ctx: Ctx, def: ModuleDef, fd: FormData, allowed
     }
   }
   return { data, errors };
+}
+
+export type RefOption = { id: string; label: string };
+
+/** Libellé d’une fiche quand elle est proposée dans une liste de choix. */
+export function refLabel(mod: ModuleKey, row: Row): string {
+  const t = String(row[MODULES[mod].titleField] ?? "");
+  if (mod === "vehicules" && row.type) return `${t} · ${String(row.type)}`;
+  return t;
+}
+
+/** Fiches d’un module proposées dans une liste de choix, pour l’entreprise courante. */
+export async function refOptions(ctx: Ctx, mod: ModuleKey): Promise<RefOption[]> {
+  const rows = await listRecords(ctx, mod);
+  return rows.map((r) => ({ id: r.id, label: refLabel(mod, r) }));
+}
+
+/** Options de toutes les références d’un module, indexées par module référencé. */
+export async function refsFor(ctx: Ctx, def: ModuleDef): Promise<Partial<Record<ModuleKey, RefOption[]>>> {
+  const mods = [...new Set(def.fields.filter((f) => f.type === "ref").map((f) => f.ref!))];
+  const lists = await Promise.all(mods.map((m) => refOptions(ctx, m)));
+  return Object.fromEntries(mods.map((m, i) => [m, lists[i]]));
 }

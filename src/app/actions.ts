@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { DOC_PROCESS_PREFIX, DOC_TYPE_PREFIX, MODULES, isModuleKey, nextVersion, type ModuleKey } from "@/lib/modules";
-import { can } from "@/lib/permissions";
+import { can, ownOnly } from "@/lib/permissions";
 import { formToData, getRecord, log, repo } from "@/lib/records";
 
 export type FormState = { error?: string } | undefined;
@@ -12,6 +12,10 @@ export type FormState = { error?: string } | undefined;
 function check(mod: string): ModuleKey {
   if (!isModuleKey(mod)) throw new Error("Module inconnu");
   return mod;
+}
+
+function nowTime() {
+  return new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: process.env.TZ_AFFICHAGE || "Indian/Reunion" });
 }
 
 function today() {
@@ -25,8 +29,8 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
   const def = MODULES[mod];
   if (!can(ctx.role, id ? "update" : "create", mod)) return { error: "Vous n’avez pas les droits pour cette opération." };
 
-  // Le salarié ne choisit pas le statut de son signalement.
-  const allowed = ctx.role === "salarie" ? new Set(["date", "lieu", "description", "gravite", "photoId"]) : undefined;
+  // Le salarié ne remplit que les champs de déclaration (pas le statut ni l’analyse).
+  const allowed = ctx.role === "salarie" ? new Set(def.reporterFields ?? []) : undefined;
 
   let parsed;
   try {
@@ -41,12 +45,16 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
   if (id) {
     const existing = await getRecord(ctx, mod, id);
     if (!existing) return { error: "Fiche introuvable." };
+    if (ownOnly(ctx.role, mod)) return { error: "Vous n’avez pas les droits pour cette opération." };
     await repo(mod).update({ where: { id }, data });
     await log(ctx, mod, id, "modification", String(data[def.titleField] ?? existing[def.titleField] ?? ""));
   } else {
-    if (mod === "signalements") {
-      data.auteur = ctx.userName;
-      data.statut ??= "Nouveau";
+    if (def.authorField) data[def.authorField] = ctx.userName;
+    if (def.defaultStatus && def.statusField) data[def.statusField] ??= def.defaultStatus;
+    // Date et heure posées par le serveur pour les déclarations qui ne les demandent pas.
+    if (mod === "stopwork" || mod === "interventions") {
+      data.date = today();
+      if (mod === "stopwork") data.heure = nowTime();
     }
     if (mod === "documents") {
       const prefix = `${DOC_TYPE_PREFIX[String(data.type)]}-${DOC_PROCESS_PREFIX[String(data.processus)]}-`;
@@ -60,7 +68,7 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
     await log(ctx, mod, created.id, "création", String(data[def.titleField] ?? ""));
   }
   revalidatePath("/", "layout");
-  redirect(ctx.role === "salarie" ? `/${mod}?ok=1` : `/${mod}/${recordId}?ok=1`);
+  redirect(ctx.role === "salarie" && !id ? `/${mod}?ok=1` : `/${mod}/${recordId}?ok=1`);
 }
 
 export async function deleteRecord(modRaw: string, id: string) {

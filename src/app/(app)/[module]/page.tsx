@@ -6,8 +6,8 @@ import { Cell } from "@/components/Cell";
 import { RiskMatrix } from "@/components/RiskMatrix";
 import { getCtx } from "@/lib/context";
 import { MODULES, columnLabel, isModuleKey, riskScore } from "@/lib/modules";
-import { can } from "@/lib/permissions";
-import { listRecords } from "@/lib/records";
+import { can, ownOnly } from "@/lib/permissions";
+import { listRecords, refsFor } from "@/lib/records";
 
 export async function generateMetadata({ params }: PageProps<"/[module]">): Promise<Metadata> {
   const { module } = await params;
@@ -27,9 +27,11 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
   // Le salarié ne voit que les documents diffusés et ses propres signalements.
   const where: Record<string, unknown> = {};
   if (ctx.role === "salarie" && module === "documents") where.statut = "Diffusé";
-  if (ctx.role === "salarie" && module === "signalements") where.createdById = ctx.userId;
+  if (ownOnly(ctx.role, module)) where.createdById = ctx.userId;
 
   const all = await listRecords(ctx, module, where);
+  const refs = await refsFor(ctx, def);
+  const labels = Object.fromEntries(Object.entries(refs).map(([m, opts]) => [m, Object.fromEntries(opts.map((o) => [o.id, o.label]))]));
   const statusKey = def.statusField ?? (module === "stock" ? "categorie" : module === "expositions" ? "famille" : undefined);
   const statuses = statusKey ? [...new Set(all.map((r) => r[statusKey]).filter(Boolean).map(String))] : [];
   let rows = all.filter((r) => {
@@ -51,12 +53,12 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
         </div>
         {canCreate && (
           <Link className="btn btn-primary" href={`/${module}/nouveau`}>
-            <Plus size={18} /> {module === "signalements" ? "Signaler une situation" : newLabel}
+            <Plus size={18} /> {module === "signalements" ? "Signaler une situation" : module === "stopwork" ? "Déclarer un arrêt" : newLabel}
           </Link>
         )}
       </div>
 
-      {sp.ok && ctx.role === "salarie" && <div className="alert success" role="status">Merci, votre signalement a bien été envoyé.</div>}
+      {sp.ok && ctx.role === "salarie" && def.reporterThanks && <div className="alert success" role="status">{def.reporterThanks}</div>}
 
       {module === "risques" && all.length > 0 && (
         <section style={{ marginBottom: 28 }} aria-label="Matrice des risques">
@@ -101,11 +103,11 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
                         <td key={c} data-label={columnLabel(def, c)} className={c === "description" || c === "titre" ? "clip" : undefined}>
                           {i === 0 ? (
                             <Link className="rowlink" href={`/${module}/${r.id}`}>
-                              <Cell def={def} row={r} k={c} />
+                              <Cell def={def} row={r} k={c} labels={labels} />
                               {!r[c] && c !== "score" ? "Sans titre" : null}
                             </Link>
                           ) : (
-                            <Cell def={def} row={r} k={c} />
+                            <Cell def={def} row={r} k={c} labels={labels} />
                           )}
                         </td>
                       ))}

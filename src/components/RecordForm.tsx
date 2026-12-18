@@ -6,6 +6,7 @@ import { Copy, ListPlus, Trash2 } from "lucide-react";
 import { createLinkedAction, deleteRecord, newDocumentVersion, saveRecord } from "@/app/actions";
 import { MODULES, riskLevel, type Field, type ModuleKey } from "@/lib/modules";
 import { Badge } from "./Cell";
+import type { RefOption } from "@/lib/records";
 
 export type Initial = Record<string, string>;
 
@@ -21,9 +22,8 @@ type Props = {
   restrictToReporter: boolean;
   saved: boolean;
   linkedActions: { id: string; titre: string; statut: string }[];
+  refs: Partial<Record<ModuleKey, RefOption[]>>;
 };
-
-const REPORTER_FIELDS = new Set(["date", "lieu", "description", "gravite", "photoId"]);
 
 /** Réduit une photo de téléphone avant l’envoi (1600 px, JPEG). */
 async function shrink(file: File): Promise<File> {
@@ -48,7 +48,7 @@ export function RecordForm(p: Props) {
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
 
   const visible = def.fields.filter((f) => {
-    if (p.restrictToReporter && p.module === "signalements") return REPORTER_FIELDS.has(f.key) || (f.key === "statut" && p.id);
+    if (p.restrictToReporter) return def.reporterFields!.includes(f.key) || (f.key === def.statusField && p.id);
     if (p.module === "documents" && !p.id && (f.key === "code" || f.key === "version" || f.key === "historique")) return false;
     if (f.type === "readonly" && !values[f.key]) return false;
     return true;
@@ -88,7 +88,15 @@ export function RecordForm(p: Props) {
           {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       );
-      if (p.restrictToReporter && p.id && f.key === "statut") control = <div><Badge value={v} /></div>;
+      if (p.restrictToReporter && p.id && f.key === def.statusField) control = <div><Badge value={v} /></div>;
+    } else if (f.type === "ref") {
+      const opts = p.refs[f.ref!] ?? [];
+      control = (
+        <select id={id} name={f.key} value={v} onChange={(e) => set(f.key, e.target.value)} required={f.required} disabled={disabled}>
+          <option value="">{opts.length ? "—" : "Aucune fiche enregistrée"}</option>
+          {opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+      );
     } else if (f.type === "textarea") {
       control = <textarea id={id} name={f.key} value={v} onChange={(e) => set(f.key, e.target.value)} required={f.required} disabled={disabled} />;
     } else if (f.type === "photo" || f.type === "file") {
@@ -155,7 +163,7 @@ export function RecordForm(p: Props) {
           <div className="formbar">
             {p.canEdit && !(p.restrictToReporter && p.id) && (
               <button className="btn btn-primary" type="submit" disabled={pending}>
-                {pending ? "Enregistrement…" : p.module === "signalements" && !p.id ? "Envoyer le signalement" : "Enregistrer"}
+                {pending ? "Enregistrement…" : !p.id && def.reporterSubmit ? def.reporterSubmit : "Enregistrer"}
               </button>
             )}
             {p.canCreateAction && (

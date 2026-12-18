@@ -4,10 +4,10 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { RecordForm, type Initial } from "@/components/RecordForm";
 import { getCtx } from "@/lib/context";
-import { isoDate } from "@/lib/format";
+import { frDate, isoDate } from "@/lib/format";
 import { MODULES, isModuleKey } from "@/lib/modules";
-import { can } from "@/lib/permissions";
-import { getRecord } from "@/lib/records";
+import { can, ownOnly } from "@/lib/permissions";
+import { getRecord, refsFor } from "@/lib/records";
 import { prisma } from "@/lib/db";
 
 export async function generateMetadata({ params }: PageProps<"/[module]/[id]">): Promise<Metadata> {
@@ -26,19 +26,23 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
 
   const row = isNew ? null : await getRecord(ctx, module, id);
   if (!isNew && !row) notFound();
-  if (row && ctx.role === "salarie" && module === "signalements" && row.createdById !== ctx.userId) notFound();
+  if (row && ownOnly(ctx.role, module) && row.createdById !== ctx.userId) notFound();
   if (row && ctx.role === "salarie" && module === "documents" && row.statut !== "Diffusé") notFound();
 
   const initial: Initial = {};
   for (const f of def.fields) {
     const v = row?.[f.key];
-    initial[f.key] = v instanceof Date ? isoDate(v) : v === null || v === undefined ? "" : String(v);
+    initial[f.key] = v instanceof Date ? (f.type === "readonly" ? frDate(v) : isoDate(v)) : v === null || v === undefined ? "" : String(v);
   }
   if (isNew && (module === "signalements" || module === "evenements")) {
     const n = new Date();
     initial.date = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
   }
-  if (isNew && module === "signalements") initial.auteur = ctx.userName;
+  if (isNew && def.authorField) initial[def.authorField] = ctx.userName;
+  const sp0 = await searchParams;
+  // Préremplissage depuis un lien (ex. stop work depuis un véhicule).
+  if (isNew) for (const f of def.fields) if (f.type === "ref" && typeof sp0[f.key] === "string") initial[f.key] = String(sp0[f.key]);
+  const refs = await refsFor(ctx, def);
 
   const fileIds = def.fields.filter((f) => f.type === "photo" || f.type === "file").map((f) => initial[f.key]).filter(Boolean);
   const files = fileIds.length
@@ -46,7 +50,7 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
     : [];
 
   const linkedActions =
-    row && ["signalements", "evenements", "risques", "prevention"].includes(module)
+    row && def.actionOrigin
       ? await prisma.action.findMany({ where: { organizationId: ctx.orgId, sourceModule: module, sourceId: row.id }, select: { id: true, titre: true, statut: true } })
       : [];
 
@@ -71,7 +75,8 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
         canDelete={!isNew && can(ctx.role, "delete", module)}
         canCreateAction={!isNew && !!def.actionOrigin && can(ctx.role, "create", "actions")}
         canNewVersion={!isNew && module === "documents" && can(ctx.role, "update", module)}
-        restrictToReporter={ctx.role === "salarie"}
+        restrictToReporter={ctx.role === "salarie" && !!def.reporterFields}
+        refs={refs}
         saved={!!sp.ok}
         linkedActions={linkedActions.map((a) => ({ id: a.id, titre: a.titre, statut: a.statut ?? "" }))}
       />
