@@ -15,6 +15,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           ...(ownOnly(ctx.role, m) ? { createdById: ctx.userId } : {}),
           // Pour le stop work, le compteur montre les arrêts en cours.
           ...(m === "stopwork" ? { statut: "Arrêt en cours" } : {}),
+          // Plan d’actions et constats : ce qui reste ouvert ; veille : ce qui reste à évaluer.
+          ...(m === "actions" ? { OR: [{ statut: null }, { statut: { not: "Clôturée" } }] } : {}),
+          ...(m === "constats" ? { OR: [{ statut: null }, { statut: { not: "Clôturé" } }] } : {}),
+          ...(m === "exigences" ? { applicable: "À évaluer" } : {}),
         },
       }),
     ),

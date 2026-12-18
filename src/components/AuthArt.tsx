@@ -10,7 +10,8 @@ export function AuthArt() {
         <p className="headline">La prévention, au même endroit.</p>
         <p>Risques, signalements, accidents, actions et documents qualité, partagés avec toute l’équipe, du bureau à l’atelier.</p>
       </div>
-      <p className="tall" style={{ fontSize: "0.875rem" }}>Données hébergées en France.</p>
+      {/* Vrai seulement sur le serveur français (LWS) : la préversion Vercel est hébergée ailleurs. */}
+      {!process.env.NEXT_PUBLIC_VERCEL_ENV && <p className="tall" style={{ fontSize: "0.875rem" }}>Données hébergées en France.</p>}
     </aside>
   );
 }

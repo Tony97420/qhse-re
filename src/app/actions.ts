@@ -6,6 +6,7 @@ import { getCtx } from "@/lib/context";
 import { DOC_PROCESS_PREFIX, DOC_TYPE_PREFIX, MODULES, isModuleKey, nextVersion, type ModuleKey } from "@/lib/modules";
 import { can, ownOnly } from "@/lib/permissions";
 import { formToData, getRecord, log, repo } from "@/lib/records";
+import { apresAction, constatPour, creerConstat, origineDe, statutConstat } from "@/lib/plan";
 
 export type FormState = { error?: string } | undefined;
 
@@ -48,6 +49,7 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
     if (ownOnly(ctx.role, mod)) return { error: "Vous n’avez pas les droits pour cette opération." };
     await repo(mod).update({ where: { id }, data });
     await log(ctx, mod, id, "modification", String(data[def.titleField] ?? existing[def.titleField] ?? ""));
+    if (mod === "actions") await apresAction(ctx, id, existing);
   } else {
     if (def.authorField) data[def.authorField] = ctx.userName;
     if (def.defaultStatus && def.statusField) data[def.statusField] ??= def.defaultStatus;
@@ -63,9 +65,15 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
       data.version = "A";
       data.statut ??= "Rédaction";
     }
-    const created = await repo(mod).create({ data: { ...data, organizationId: ctx.orgId, createdById: ctx.userId } });
+    const created =
+      mod === "constats"
+        ? await creerConstat(ctx.orgId, { ...(data as Parameters<typeof creerConstat>[1]), createdById: ctx.userId })
+        : await repo(mod).create({ data: { ...data, organizationId: ctx.orgId, createdById: ctx.userId } });
     recordId = created.id;
-    await log(ctx, mod, created.id, "création", String(data[def.titleField] ?? ""));
+    await log(ctx, mod, created.id, "création", String((created as Record<string, unknown>)[def.titleField] ?? ""));
+    // Les remontées du terrain entrent seules dans le registre des constats.
+    if (mod === "evenements" || mod === "stopwork" || mod === "signalements") await constatPour(ctx, mod, created);
+    if (mod === "actions") await apresAction(ctx, created.id);
   }
   revalidatePath("/", "layout");
   redirect(ctx.role === "salarie" && !id ? `/${mod}?ok=1` : `/${mod}/${recordId}?ok=1`);
@@ -83,7 +91,10 @@ export async function deleteRecord(modRaw: string, id: string) {
   redirect(`/${mod}`);
 }
 
-/** Crée une action déjà renseignée à partir d’un signalement, accident, risque ou plan de prévention. */
+/**
+ * Crée une action déjà renseignée à partir d’une fiche (constat, signalement, accident, risque…).
+ * L’action est rattachée au constat de la fiche, créé au besoin.
+ */
 export async function createLinkedAction(modRaw: string, id: string) {
   const mod = check(modRaw);
   const ctx = await getCtx();
@@ -91,23 +102,28 @@ export async function createLinkedAction(modRaw: string, id: string) {
   const src = await getRecord(ctx, mod, id);
   if (!src) throw new Error("Fiche introuvable");
   const def = MODULES[mod];
+  const constat = await constatPour(ctx, mod, src);
   const echeance = today();
   echeance.setUTCDate(echeance.getUTCDate() + 30);
+  const sujet = mod === "constats" ? `${String(src.categorie)} ${String(src.numero)}` : String(src[def.titleField] ?? def.one);
   const created = await repo("actions").create({
     data: {
       organizationId: ctx.orgId,
       createdById: ctx.userId,
-      titre: `Action suite à : ${String(src[def.titleField] ?? def.one)}`,
-      origine: def.actionOrigin ?? "Autre",
-      reference: `${def.one} ${String(src[def.titleField] ?? "")}`.trim(),
-      sourceModule: mod,
-      sourceId: id,
+      titre: `Action suite à : ${sujet}`,
+      origine: mod === "constats" ? origineDe(String(src.categorie)) : (def.actionOrigin ?? "Autre"),
+      type: "Corrective",
+      reference: mod === "constats" ? `Constat ${String(src.numero)}` : `${def.one} ${String(src[def.titleField] ?? "")}`.trim(),
+      constatId: constat?.id ?? null,
+      sourceModule: mod === "constats" ? constat?.sourceModule ?? null : mod,
+      sourceId: mod === "constats" ? constat?.sourceId ?? null : id,
       statut: "À faire",
       priorite: "Normale",
       echeance,
     },
   });
   await log(ctx, "actions", created.id, "création", `Depuis ${def.one}`);
+  if (constat) await statutConstat(ctx.orgId, constat.id);
   revalidatePath("/", "layout");
   redirect(`/actions/${created.id}`);
 }

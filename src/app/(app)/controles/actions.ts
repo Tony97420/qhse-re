@@ -9,6 +9,7 @@ import { can } from "@/lib/permissions";
 import { log } from "@/lib/records";
 import { bilan, erreurItem, sectionsVisibles, REPONSES, type Reponses } from "@/lib/grilles";
 import { frJour, getGrille } from "@/lib/releves";
+import { categorieGrille, creerConstat } from "@/lib/plan";
 
 export type SubmitState = { error?: string } | undefined;
 
@@ -125,9 +126,25 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   });
   await log(ctx, "releves", releve.id, "création", `${g.titre}${objet ? ` · ${objet}` : ""} · ${b.resultat}`);
 
-  // Chaque écart devient une action du plan d’actions.
+  // Un relevé avec écarts devient un constat ; chaque écart, une action corrective.
   const echeance = new Date(date);
   echeance.setUTCDate(echeance.getUTCDate() + 7);
+  const constat = b.ecarts.length
+    ? await creerConstat(ctx.orgId, {
+        date,
+        categorie: categorieGrille(g.categorie),
+        typeControle: [g.code, g.titre].filter(Boolean).join(" "),
+        siteId: p.siteId || null,
+        vehiculeId: p.tracteurId || null,
+        declarant: ctx.userName,
+        description: `${b.ecarts.length} écart${b.ecarts.length > 1 ? "s" : ""} au contrôle${objet ? ` de ${objet}` : ""} : ${b.ecarts.map((e) => e.item.libelle).join(" ; ")}`.slice(0, 2000),
+        statut: "En traitement",
+        sourceModule: "releves",
+        sourceId: releve.id,
+        createdById: ctx.userId,
+      })
+    : null;
+  if (constat) await log(ctx, "constats", constat.id, "création", `${constat.numero} depuis le contrôle`);
   for (const e of b.ecarts) {
     const detail = e.item.type === "liste" ? (e.rep.lignes ?? []).filter((l) => l.etat === "non_conforme").map((l) => `n° ${l.numero} : ${l.commentaire}`).join(" ; ") : e.rep.commentaire ?? "";
     await prisma.action.create({
@@ -136,6 +153,8 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
         createdById: ctx.userId,
         titre: `${e.item.libelle}${objet ? ` (${objet})` : ""}${detail ? ` : ${detail}` : ""}`.slice(0, 300),
         origine: "Contrôle",
+        type: "Corrective",
+        constatId: constat?.id ?? null,
         reference: `${g.code ? `${g.code} ` : ""}${g.titre} du ${frJour(date)}`,
         sourceModule: "releves",
         sourceId: releve.id,

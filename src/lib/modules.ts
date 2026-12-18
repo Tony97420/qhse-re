@@ -1,7 +1,7 @@
 // Description de chaque module : champs, colonnes de liste, filtres.
 // Les clés de champ sont les noms de colonnes Prisma.
 
-export type FieldType = "text" | "textarea" | "select" | "date" | "int" | "photo" | "file" | "readonly" | "ref" | "time";
+export type FieldType = "text" | "textarea" | "select" | "multi" | "date" | "int" | "photo" | "file" | "readonly" | "ref" | "time";
 
 export type Field = {
   key: string;
@@ -13,6 +13,10 @@ export type Field = {
   hint?: string;
   /** Pour le type « ref » : module dont on choisit une fiche (filtrée par entreprise). */
   ref?: ModuleKey;
+  /** Liste de choix dont les valeurs sont des nombres (gravité, probabilité). */
+  numeric?: boolean;
+  /** Intertitre affiché avant ce champ dans le formulaire. */
+  section?: string;
 };
 
 export type ModuleKey =
@@ -29,13 +33,15 @@ export type ModuleKey =
   | "interventions"
   | "sites"
   | "vehicules"
-  | "prestataires";
+  | "prestataires"
+  | "constats"
+  | "exigences";
 
 export type ModuleDef = {
   key: ModuleKey;
   model:
     | "risque" | "signalement" | "evenement" | "planPrevention" | "exposition" | "action" | "document" | "equipement" | "article"
-    | "stopWork" | "intervention" | "site" | "vehicule" | "prestataire";
+    | "stopWork" | "intervention" | "site" | "vehicule" | "prestataire" | "constat" | "exigence";
   title: string;
   one: string;
   feminine?: boolean;
@@ -91,6 +97,42 @@ export const MOTIFS_STOP = [
   "Météo ou visibilité",
   "Personne non habilitée ou sans EPI",
   "Coactivité dangereuse",
+  "Autre",
+] as const;
+
+/**
+ * Catégories du plan d’actions (colonne H du registre EN-QUA 011), rangées par famille.
+ * « Rattrapage » n’est pas une catégorie : c’est une case à cocher sur le constat.
+ */
+export const FAMILLES_CATEGORIE: Record<string, readonly string[]> = {
+  Terrain: ["Tournée sécurité", "Safe To Load", "Contrôle véhicule", "Contrôle équipement", "Contrôle alcoolémie", "Stop work", "Situation dangereuse"],
+  Formation: ["Toolbox", "Causerie", "QCM", "Defensive driving", "Test de conduite / écoconduite", "Driver league challenge"],
+  Événements: ["Fiche incident", "REX", "Réclamation client", "Exercice d’urgence", "Incendie"],
+  Management: ["Audit opérationnel", "Revue de direction", "Réunion HSE", "Analyse des tâches critiques", "Évaluation fournisseur"],
+  Conformité: ["Veille réglementaire", "Gestion documentaire"],
+  Autre: ["Autre"],
+};
+export const CATEGORIES = Object.values(FAMILLES_CATEGORIE).flat();
+export function familleDe(categorie: unknown): string {
+  return Object.entries(FAMILLES_CATEGORIE).find(([, cats]) => cats.includes(String(categorie)))?.[0] ?? "Autre";
+}
+
+/** États d’une action. Seul « Clôturée » ferme l’action. */
+export const ETATS_ACTION = ["À faire", "En cours", "En attente validation", "En attente client", "Clôturée"] as const;
+export const ETAT_CLOS = "Clôturée";
+export function estClose(statut: unknown) {
+  return statut === ETAT_CLOS;
+}
+export const VERDICTS = ["Efficace", "Partiellement efficace", "Non efficace"] as const;
+export const IMPACTS = ["Sécurité", "Santé", "Environnement", "Qualité", "Sûreté", "Image", "Financier", "Réglementaire"] as const;
+export const THEMES_VEILLE = [
+  "Transport de matières dangereuses",
+  "Transport routier",
+  "Santé et sécurité au travail",
+  "Installations classées (ICPE)",
+  "Environnement et déchets",
+  "Incendie et secours",
+  "Qualité et management",
   "Autre",
 ] as const;
 
@@ -237,21 +279,29 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     title: "Plan d’actions",
     one: "action",
     feminine: true,
-    intro: "Toutes les actions correctives et préventives, quelle que soit leur origine.",
+    intro: "Actions correctives et préventives, rattachées à leur constat, avec vérification de l’efficacité.",
     group: "Pilotage",
     titleField: "titre",
     statusField: "statut",
     fields: [
       { key: "titre", label: "Action", type: "text", required: true, full: true },
-      { key: "origine", label: "Origine", type: "select", options: ["DUER", "Situation dangereuse", "Accident", "Contrôle", "Stop work", "Audit", "Non-conformité", "Plan de prévention", "Autre"] },
+      { key: "constatId", label: "Constat", type: "ref", ref: "constats", full: true },
+      { key: "type", label: "Type d’action", type: "select", options: ["Corrective", "Préventive", "Curative"] },
+      { key: "origine", label: "Origine", type: "select", options: ["DUER", "Situation dangereuse", "Accident", "Contrôle", "Stop work", "Audit", "Non-conformité", "Plan de prévention", "Veille réglementaire", "Autre"] },
       { key: "reference", label: "Référence liée", type: "text" },
       { key: "responsable", label: "Responsable", type: "text" },
       { key: "echeance", label: "Échéance", type: "date" },
       { key: "priorite", label: "Priorité", type: "select", options: ["Basse", "Normale", "Haute"] },
-      { key: "statut", label: "Statut", type: "select", options: ["À faire", "En cours", "Fait"] },
-      { key: "efficacite", label: "Vérification de l’efficacité", type: "textarea", full: true },
+      { key: "statut", label: "État", type: "select", options: ETATS_ACTION },
+      { key: "actionClient", label: "Action demandée au client", type: "textarea", full: true },
+      { key: "resultat", label: "Résultat", type: "textarea", full: true },
+      { key: "dateCloture", label: "Date de clôture", type: "date", section: "Clôture et efficacité", hint: "Remplie seule à la clôture" },
+      { key: "cloturePar", label: "Clôturée par", type: "text" },
+      { key: "dateVerification", label: "Vérification de l’efficacité prévue le", type: "date", hint: "Par défaut 30 jours après la clôture" },
+      { key: "verdict", label: "Efficacité", type: "select", options: VERDICTS },
+      { key: "efficacite", label: "Constat de vérification", type: "textarea", full: true },
     ],
-    columns: ["titre", "origine", "responsable", "echeance", "statut"],
+    columns: ["titre", "constatId", "responsable", "echeance", "statut"],
     defaultSort: { key: "echeance", dir: "asc" },
   },
   documents: {
@@ -445,16 +495,90 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     columns: ["nom", "type", "contact", "telephone", "statut"],
     defaultSort: { key: "nom", dir: "asc" },
   },
+  constats: {
+    key: "constats",
+    model: "constat",
+    title: "Constats",
+    one: "constat",
+    intro: "Registre des faits (EN-QUA 011) : chaque contrôle, incident, stop work ou audit y entre, avec ses causes et ses actions.",
+    group: "Pilotage",
+    titleField: "numero",
+    statusField: "statut",
+    actionOrigin: "Autre",
+    defaultStatus: "Ouvert",
+    fields: [
+      { key: "numero", label: "N°", type: "readonly", hint: "Attribué à l’enregistrement" },
+      { key: "date", label: "Date", type: "date", required: true },
+      { key: "heure", label: "Heure", type: "time" },
+      { key: "categorie", label: "Catégorie", type: "select", options: CATEGORIES, required: true },
+      { key: "rattrapage", label: "Rattrapage", type: "select", options: ["Oui", "Non"], hint: "Session de rattrapage (Toolbox, REX, causerie…)" },
+      { key: "typeControle", label: "Type de contrôle", type: "text", hint: "Mensuel, avant départ dépôt, ADR…" },
+      { key: "clientId", label: "Client impacté", type: "ref", ref: "prestataires" },
+      { key: "siteId", label: "Site", type: "ref", ref: "sites" },
+      { key: "vehiculeId", label: "Véhicule", type: "ref", ref: "vehicules" },
+      { key: "lieu", label: "Lieu", type: "text" },
+      { key: "declarant", label: "Déclarant", type: "text" },
+      { key: "reclamation", label: "Réclamation client", type: "select", options: ["Oui", "Non"] },
+      { key: "typeEvenement", label: "Type d’événement", type: "select", options: TYPES_EVENEMENT },
+      { key: "description", label: "Description des faits", type: "textarea", full: true },
+      { key: "graviteReelle", label: "Gravité réelle", type: "select", options: ["1", "2", "3", "4", "5"], numeric: true, section: "Cotation", hint: "1 à 5" },
+      { key: "gravitePotentielle", label: "Gravité potentielle", type: "select", options: ["1", "2", "3", "4", "5"], numeric: true },
+      { key: "probabilite", label: "Probabilité", type: "select", options: ["1", "2", "3", "4"], numeric: true, hint: "1 = rare, 4 = fréquente" },
+      { key: "impacts", label: "Impacts", type: "multi", options: IMPACTS, full: true },
+      { key: "ficheEnquete", label: "Fiche d’enquête", type: "text", section: "Analyse", hint: "Référence ou lien" },
+      { key: "analyse", label: "Analyse", type: "textarea", full: true },
+      { key: "causesImmediates", label: "Causes immédiates", type: "textarea", full: true },
+      { key: "causesProfondes", label: "Causes profondes", type: "textarea", full: true },
+      { key: "consequences", label: "Conséquences", type: "textarea", full: true },
+      { key: "referenceDoc", label: "Référence documentaire", type: "text" },
+      { key: "statut", label: "Statut", type: "select", options: ["Ouvert", "En traitement", "Clôturé"], section: "Suivi" },
+      { key: "dateCloture", label: "Date de clôture", type: "date" },
+      { key: "cloturePar", label: "Clôturé par", type: "text" },
+      { key: "commentaires", label: "Commentaires", type: "textarea", full: true },
+    ],
+    columns: ["numero", "date", "categorie", "description", "criticite", "statut"],
+    defaultSort: { key: "date", dir: "desc" },
+  },
+  exigences: {
+    key: "exigences",
+    model: "exigence",
+    title: "Veille réglementaire",
+    one: "exigence",
+    feminine: true,
+    intro: "Registre des textes qui s’appliquent à l’entreprise, avec l’évaluation de conformité et les preuves.",
+    group: "Pilotage",
+    titleField: "titre",
+    statusField: "conformite",
+    actionOrigin: "Veille réglementaire",
+    fields: [
+      { key: "titre", label: "Texte", type: "text", required: true, full: true },
+      { key: "reference", label: "Référence", type: "text", hint: "NOR, article, numéro" },
+      { key: "theme", label: "Thème", type: "select", options: THEMES_VEILLE },
+      { key: "source", label: "Source", type: "select", options: ["Légifrance", "EUR-Lex", "ONU (ADR)", "Préfecture", "Client", "Autre"] },
+      { key: "url", label: "Lien vers le texte", type: "text", full: true },
+      { key: "datePublication", label: "Publié le", type: "date" },
+      { key: "dateVigueur", label: "En vigueur le", type: "date" },
+      { key: "resume", label: "Ce que le texte exige", type: "textarea", full: true },
+      { key: "applicable", label: "Applicable à l’entreprise", type: "select", options: ["À évaluer", "Applicable", "Non applicable"], section: "Évaluation" },
+      { key: "conformite", label: "Conformité", type: "select", options: ["À évaluer", "Conforme", "Partiellement conforme", "Non conforme", "Sans objet"] },
+      { key: "preuve", label: "Preuve de conformité", type: "textarea", full: true, hint: "Document, enregistrement, contrôle" },
+      { key: "responsable", label: "Responsable", type: "text" },
+      { key: "prochaineEvaluation", label: "Prochaine évaluation", type: "date" },
+      { key: "commentaires", label: "Commentaires", type: "textarea", full: true },
+    ],
+    columns: ["titre", "theme", "applicable", "conformite", "prochaineEvaluation"],
+    defaultSort: { key: "prochaineEvaluation", dir: "asc" },
+  },
 };
 
 
 export const MODULE_ORDER: ModuleKey[] = [
   "stopwork", "signalements", "evenements", "interventions",
-  "risques", "prevention", "expositions", "actions", "documents", "equipements", "stock",
+  "risques", "prevention", "expositions", "constats", "actions", "exigences", "documents", "equipements", "stock",
   "sites", "vehicules", "prestataires",
 ];
 
-export const COLUMN_LABELS: Record<string, string> = { score: "Score", alerte: "Alerte" };
+export const COLUMN_LABELS: Record<string, string> = { score: "Score", alerte: "Alerte", criticite: "Criticité", famille: "Famille" };
 
 export function isModuleKey(k: string): k is ModuleKey {
   return k in MODULES;
@@ -481,4 +605,10 @@ export function riskLevel(score: number) {
   if (score >= 4) return { label: "Modéré", tone: "medium" } as const;
   if (score > 0) return { label: "Faible", tone: "low" } as const;
   return { label: "Non coté", tone: "none" } as const;
+}
+
+/** Criticité d’un constat : gravité potentielle (ou réelle) × probabilité. */
+export function criticite(c: { graviteReelle?: unknown; gravitePotentielle?: unknown; probabilite?: unknown }) {
+  const g = Number(c.gravitePotentielle ?? c.graviteReelle ?? 0) || 0;
+  return g * (Number(c.probabilite ?? 0) || 0);
 }

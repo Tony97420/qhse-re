@@ -25,6 +25,10 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?définir BETTER_AUTH_SECRET dans deploy/.env}
       BETTER_AUTH_URL: https://${DOMAIN}
       TZ_AFFICHAGE: ${TZ_AFFICHAGE:-Indian/Reunion}
+      # Veille réglementaire automatique (compte PISTE, API Légifrance) et tâche hebdomadaire.
+      LEGIFRANCE_CLIENT_ID: ${LEGIFRANCE_CLIENT_ID:-}
+      LEGIFRANCE_CLIENT_SECRET: ${LEGIFRANCE_CLIENT_SECRET:-}
+      CRON_SECRET: ${CRON_SECRET:-}
 
   caddy:
     image: caddy:2

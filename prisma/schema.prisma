@@ -209,6 +209,14 @@ model Action {
   priorite       String?
   statut         String?
   efficacite     String?
+  constatId      String?
+  type           String?
+  resultat       String?
+  actionClient   String?
+  dateVerification DateTime? @db.Date
+  verdict        String?
+  dateCloture    DateTime? @db.Date
+  cloturePar     String?
   sourceModule   String?
   sourceId       String?
   createdById    String?
@@ -216,6 +224,7 @@ model Action {
   updatedAt      DateTime  @updatedAt
 
   @@index([organizationId])
+  @@index([constatId])
 }
 
 model Document {
@@ -489,4 +498,83 @@ model Releve {
 
   @@index([organizationId, date])
   @@index([grilleId])
+}
+
+/// Constat du plan d’actions (une ligne « faits » du registre EN-QUA 011) : il porte une ou plusieurs actions.
+model Constat {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  numero             String
+  date               DateTime  @db.Date
+  heure              String?
+  categorie          String
+  rattrapage         String?
+  typeControle       String?
+  clientId           String?
+  siteId             String?
+  vehiculeId         String?
+  lieu               String?
+  declarant          String?
+  reclamation        String?
+  graviteReelle      Int?
+  gravitePotentielle Int?
+  probabilite        Int?
+  typeEvenement      String?
+  description        String?
+  ficheEnquete       String?
+  analyse            String?
+  causesImmediates   String?
+  causesProfondes    String?
+  consequences       String?
+  impacts            String?
+  referenceDoc       String?
+  commentaires       String?
+  statut             String?
+  dateCloture        DateTime? @db.Date
+  cloturePar         String?
+  sourceModule       String?
+  sourceId           String?
+  createdById        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, numero])
+  @@index([organizationId, date])
+  @@index([sourceModule, sourceId])
+}
+
+/// Exigence réglementaire du registre de veille.
+model Exigence {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  titre               String
+  reference           String?
+  theme               String?
+  source              String?
+  url                 String?
+  datePublication     DateTime? @db.Date
+  dateVigueur         DateTime? @db.Date
+  resume              String?
+  applicable          String?
+  conformite          String?
+  preuve              String?
+  responsable         String?
+  prochaineEvaluation DateTime? @db.Date
+  commentaires        String?
+  externeId           String?
+  createdById         String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([organizationId, externeId])
+  @@index([organizationId])
+}
+
+/// Réglage de la veille automatique d’une entreprise (mots-clés suivis, dernière recherche).
+model VeilleConfig {
+  organizationId    String    @id
+  motsCles          Json
+  derniereRecherche DateTime?
+  dernierResultat   String?
+  updatedAt         DateTime  @updatedAt
 }

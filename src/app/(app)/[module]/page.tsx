@@ -30,7 +30,7 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
   if (ownOnly(ctx.role, module)) where.createdById = ctx.userId;
 
   const all = await listRecords(ctx, module, where);
-  const refs = await refsFor(ctx, def);
+  const refs = await refsFor(ctx, def, all);
   const labels = Object.fromEntries(Object.entries(refs).map(([m, opts]) => [m, Object.fromEntries(opts.map((o) => [o.id, o.label]))]));
   const statusKey = def.statusField ?? (module === "stock" ? "categorie" : module === "expositions" ? "famille" : undefined);
   const statuses = statusKey ? [...new Set(all.map((r) => r[statusKey]).filter(Boolean).map(String))] : [];
