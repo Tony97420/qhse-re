@@ -407,3 +407,32 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
 }
 .toolbar select { max-width: 15rem; }
 @media (max-width: 760px) { .toolbar select { max-width: none; flex: 1 1 45%; } }
+
+/* ---------- Menu en 5 entrées ---------- */
+.side .navlink { min-height: 44px; font-size: 1rem; }
+.declare {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 0 0 14px;
+  border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 1rem; text-decoration: none;
+  transition: transform 120ms var(--ease-out), filter 150ms var(--ease-out);
+}
+.declare:hover { filter: brightness(1.05); }
+.declare:active { transform: scale(0.98); }
+.declare[aria-current="page"] { box-shadow: 0 0 0 2px var(--side), 0 0 0 4px var(--accent); }
+.fab { display: none; }
+@media (max-width: 900px) {
+  .fab {
+    display: inline-flex; align-items: center; gap: 8px; position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 15;
+    min-height: 52px; padding: 0 20px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+    font-weight: 700; text-decoration: none; box-shadow: 0 6px 20px #0003;
+  }
+  .fab:active { transform: scale(0.97); }
+  .main { padding-bottom: 96px; }
+}
+.sectiontabs { display: flex; gap: 4px; overflow-x: auto; margin: -8px 0 24px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.sectiontabs a { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 10px 12px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 0.9375rem; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.sectiontabs a:hover { color: var(--ink); }
+.sectiontabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+.sectiontabs .n { font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 999px; background: var(--surface); color: var(--muted); }
+.sectiontabs .n.hot { background: var(--critical); color: #fff; }
+.declare-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.declare-grid .terrain-tile { min-height: 132px; }

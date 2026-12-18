@@ -3,45 +3,40 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LogOut, Menu, X } from "lucide-react";
+import { FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
 import { Logo } from "./Logo";
-import { ClipboardCheck, Gauge, LayoutList, MODULE_ICONS, Monitor, ScrollText, Users } from "./icons";
-import { MODULES, type ModuleKey } from "@/lib/modules";
+import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
 import { authClient } from "@/lib/auth-client";
 
 type Props = {
-  modules: { key: ModuleKey; count: number }[];
-  showUsers: boolean;
-  showGrilles: boolean;
-  showJournal: boolean;
+  rubriques: Rubrique[];
+  salarie: boolean;
+  peutDeclarer: boolean;
+  voitDocuments: boolean;
   userName: string;
   roleLabel: string;
   orgName: string;
 };
 
-export function Sidebar({ modules, showUsers, showGrilles, showJournal, userName, roleLabel, orgName }: Props) {
+const ICONES: Record<RubriqueKey, typeof Gauge> = { suivre: ListChecks, conformite: Scale, ressources: Truck, reglages: Settings };
+
+export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userName, roleLabel, orgName }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const courante = rubriqueDe(rubriques, path);
+  const segs = path.split("/").filter(Boolean);
 
-  const is = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
-  const link = (href: string, label: string, Icon: typeof Gauge, count?: number, hot = false) => (
-    <Link key={href} href={href} onClick={() => setOpen(false)} className="navlink" aria-current={is(href) ? "page" : undefined}>
-      <Icon size={18} strokeWidth={1.75} />
+  const link = (href: string, label: string, Icon: typeof Gauge, actif: boolean, count?: number, hot = false) => (
+    <Link key={href} href={href} onClick={() => setOpen(false)} className="navlink" aria-current={actif ? "page" : undefined}>
+      <Icon size={20} strokeWidth={1.75} />
       {label}
-      {count !== undefined && <span className={hot ? "count hot" : "count"}>{count}</span>}
+      {!!count && <span className={hot ? "count hot" : "count"}>{count}</span>}
     </Link>
   );
-
-  const items = modules.flatMap(({ key, count }, i) => {
-    const def = MODULES[key];
-    const first = i === 0 || MODULES[modules[i - 1].key].group !== def.group;
-    return [
-      first ? <h6 key={`g-${def.group}`}>{def.group}</h6> : null,
-      // Les contrôles ouvrent la section Terrain : c’est le geste quotidien.
-      first && def.group === "Terrain" ? link("/controles", "Contrôles", ClipboardCheck) : null,
-      link(`/${key}`, def.title, MODULE_ICONS[key], count, key === "stopwork" && count > 0),
-    ];
-  });
+  const rub = (r: Rubrique) => link(r.href, r.label, ICONES[r.key], courante?.key === r.key, r.count, r.hot);
+  const reglages = rubriques.find((r) => r.key === "reglages");
+  // Le bouton flottant « Déclarer » sur téléphone, sauf dans un formulaire ou une grille en cours.
+  const fab = peutDeclarer && segs.length <= 1 && segs[0] !== "declarer";
 
   async function signOut() {
     await authClient.signOut();
@@ -66,14 +61,22 @@ export function Sidebar({ modules, showUsers, showGrilles, showJournal, userName
             </button>
           )}
         </div>
-        {link("/", "Tableau de bord", Gauge)}
-        {link("/affichage", "Écran d’affichage", Monitor)}
-        {items}
-        {(showUsers || showJournal || showGrilles) && <h6>Administration</h6>}
-        {showGrilles && link("/grilles", "Grilles", LayoutList)}
-        {showUsers && link("/utilisateurs", "Utilisateurs", Users)}
-        {showJournal && link("/journal", "Journal d’activité", ScrollText)}
+        {peutDeclarer && (
+          <Link href="/declarer" onClick={() => setOpen(false)} className="declare" aria-current={segs[0] === "declarer" ? "page" : undefined}>
+            <Plus size={20} strokeWidth={2.5} /> Déclarer
+          </Link>
+        )}
+        {link("/", "Accueil", Gauge, path === "/")}
+        {salarie ? (
+          <>
+            {link("/mes-declarations", "Mes déclarations", Inbox, segs[0] === "mes-declarations")}
+            {voitDocuments && link("/documents", "Documents", FileText, segs[0] === "documents")}
+          </>
+        ) : (
+          rubriques.filter((r) => r.key !== "reglages").map(rub)
+        )}
         <div className="side-foot">
+          {reglages && <div style={{ margin: "0 -10px 12px" }}>{rub(reglages)}</div>}
           <b>{userName}</b>
           <span>{roleLabel} · {orgName}</span>
           <button type="button" className="navlink" onClick={signOut} style={{ background: "none", border: 0, width: "100%", marginTop: 8, cursor: "pointer", font: "inherit" }}>
@@ -81,6 +84,11 @@ export function Sidebar({ modules, showUsers, showGrilles, showJournal, userName
           </button>
         </div>
       </nav>
+      {fab && (
+        <Link href="/declarer" className="fab" aria-label="Déclarer">
+          <Plus size={22} strokeWidth={2.5} /> Déclarer
+        </Link>
+      )}
     </>
   );
 }

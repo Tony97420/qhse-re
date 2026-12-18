@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ClipboardCheck, Hammer, OctagonX, Siren } from "lucide-react";
+import { OctagonX } from "lucide-react";
 import { DueDate } from "@/components/Cell";
+import { DeclarerTiles } from "@/components/DeclarerTiles";
 import { getCtx } from "@/lib/context";
 import { dashboardData } from "@/lib/dashboard";
 import { can } from "@/lib/permissions";
@@ -21,24 +22,7 @@ export default async function Dashboard() {
       ? `${d.lateActions} action${d.lateActions > 1 ? "s" : ""} en retard à traiter`
       : "Aucune action en retard";
 
-  const terrain = [
-    { href: "/stopwork/nouveau", label: "Stop work", sub: "Arrêter un travail dangereux", Icon: OctagonX, tone: "stop", ok: can(ctx.role, "create", "stopwork") },
-    { href: "/controles", label: "Faire un contrôle", sub: "Véhicule, site, évaluation", Icon: ClipboardCheck, tone: "", ok: can(ctx.role, "create", "releves") },
-    { href: "/evenements/nouveau", label: "Fiche d’incident", sub: "Accident, presqu’accident, déversement", Icon: Siren, tone: "", ok: can(ctx.role, "create", "evenements") },
-    { href: "/signalements/nouveau", label: "Situation dangereuse", sub: "Une photo, un lieu", Icon: AlertTriangle, tone: "", ok: can(ctx.role, "create", "signalements") },
-    { href: "/interventions/nouveau", label: "Demande d’intervention", sub: "Problème technique", Icon: Hammer, tone: "", ok: can(ctx.role, "create", "interventions") },
-  ].filter((t) => t.ok);
-  const tiles = (
-    <nav className="terrain" aria-label="Actions terrain">
-      {terrain.map(({ href, label, sub, Icon, tone }) => (
-        <Link key={href} href={href} className={`terrain-tile ${tone}`}>
-          <Icon size={26} strokeWidth={2} />
-          <b>{label}</b>
-          <span>{sub}</span>
-        </Link>
-      ))}
-    </nav>
-  );
+  const tiles = <DeclarerTiles role={ctx.role} />;
 
   const stats = [
     { href: "/evenements", v: d.daysWithoutAccident ?? "–", l: "jours sans accident déclaré", k: "Sécurité", lead: true },
