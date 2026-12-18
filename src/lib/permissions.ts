@@ -19,7 +19,7 @@ export type Area = ModuleKey | "grilles" | "releves";
 export type Op = "read" | "create" | "update" | "delete";
 
 /** Modules que le manager peut créer et modifier (il lit tout, ne supprime rien). */
-const MANAGER_WRITE: Area[] = ["actions", "signalements", "evenements", "stopwork", "interventions", "sites", "vehicules", "prestataires", "releves"];
+const MANAGER_WRITE: Area[] = ["actions", "constats", "signalements", "evenements", "stopwork", "interventions", "sites", "vehicules", "prestataires", "releves"];
 
 /**
  * Le salarié déclare (signalement, incident, stop work, demande d’intervention), remplit les grilles

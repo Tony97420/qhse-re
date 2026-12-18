@@ -5,7 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import { RecordForm, type Initial } from "@/components/RecordForm";
 import { getCtx } from "@/lib/context";
 import { frDate, isoDate } from "@/lib/format";
-import { MODULES, isModuleKey } from "@/lib/modules";
+import { MODULES, isModuleKey, type ModuleKey } from "@/lib/modules";
 import { can, ownOnly } from "@/lib/permissions";
 import { getRecord, refsFor } from "@/lib/records";
 import { prisma } from "@/lib/db";
@@ -34,7 +34,7 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
     const v = row?.[f.key];
     initial[f.key] = v instanceof Date ? (f.type === "readonly" ? frDate(v) : isoDate(v)) : v === null || v === undefined ? "" : String(v);
   }
-  if (isNew && (module === "signalements" || module === "evenements")) {
+  if (isNew && (module === "signalements" || module === "evenements" || module === "constats")) {
     const n = new Date();
     initial.date = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
   }
@@ -42,17 +42,60 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
   const sp0 = await searchParams;
   // Préremplissage depuis un lien (ex. stop work depuis un véhicule).
   if (isNew) for (const f of def.fields) if (f.type === "ref" && typeof sp0[f.key] === "string") initial[f.key] = String(sp0[f.key]);
-  const refs = await refsFor(ctx, def);
+  const refs = await refsFor(ctx, def, row ? [row] : [initial]);
 
   const fileIds = def.fields.filter((f) => f.type === "photo" || f.type === "file").map((f) => initial[f.key]).filter(Boolean);
   const files = fileIds.length
     ? await prisma.fichier.findMany({ where: { id: { in: fileIds }, organizationId: ctx.orgId }, select: { id: true, nom: true, typeMime: true } })
     : [];
 
+  // Actions du constat, ou de la fiche et de son constat.
+  const constatSource =
+    row && def.actionOrigin && module !== "constats"
+      ? await prisma.constat.findFirst({ where: { organizationId: ctx.orgId, sourceModule: module, sourceId: row.id }, select: { id: true, numero: true, categorie: true } })
+      : null;
   const linkedActions =
     row && def.actionOrigin
-      ? await prisma.action.findMany({ where: { organizationId: ctx.orgId, sourceModule: module, sourceId: row.id }, select: { id: true, titre: true, statut: true } })
+      ? await prisma.action.findMany({
+          where: {
+            organizationId: ctx.orgId,
+            OR: [
+              ...(module === "constats" ? [{ constatId: row.id }] : [{ sourceModule: module, sourceId: row.id }]),
+              ...(constatSource ? [{ constatId: constatSource.id }] : []),
+            ],
+          },
+          orderBy: [{ echeance: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+          select: { id: true, titre: true, statut: true, responsable: true, echeance: true },
+        })
       : [];
+
+  // Liens de contexte : le constat d’une fiche ou d’une action, la fiche d’origine d’un constat.
+  const constatId = module === "actions" ? String(row?.constatId ?? "") : constatSource?.id;
+  const constat =
+    constatId && module === "actions"
+      ? await prisma.constat.findFirst({ where: { id: constatId, organizationId: ctx.orgId }, select: { id: true, numero: true, categorie: true } })
+      : constatSource;
+  const origine =
+    module === "constats" && row?.sourceModule && row.sourceId && isModuleKey(String(row.sourceModule)) && can(ctx.role, "read", String(row.sourceModule) as ModuleKey)
+      ? { href: `/${String(row.sourceModule)}/${String(row.sourceId)}`, label: MODULES[String(row.sourceModule) as ModuleKey].one }
+      : module === "constats" && row?.sourceModule === "releves" && row.sourceId
+        ? { href: `/controles/${String(row.sourceId)}`, label: "contrôle" }
+        : null;
+  const aside =
+    constat || origine ? (
+      <p className="muted" style={{ marginTop: 20 }}>
+        {constat && (
+          <>
+            Constat <Link href={`/constats/${constat.id}`}>{constat.numero} · {constat.categorie}</Link>
+          </>
+        )}
+        {origine && (
+          <>
+            Origine : <Link href={origine.href}>{origine.label}</Link>
+          </>
+        )}
+      </p>
+    ) : null;
 
   const title = isNew ? `${def.feminine ? "Nouvelle" : "Nouveau"} ${def.one}` : String(row?.[def.titleField] ?? def.one);
   const sp = await searchParams;
@@ -62,7 +105,7 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
       <Link href={`/${module}`} className="crumb"><ChevronLeft size={16} /> {def.title}</Link>
       <div className="pagehead">
         <div>
-          <h1>{module === "documents" && row ? `${String(row.code)} · ${title}` : title}</h1>
+          <h1>{module === "documents" && row ? `${String(row.code)} · ${title}` : module === "constats" && row ? `Constat ${title} · ${String(row.categorie)}` : title}</h1>
           {row && <p>Modifié le {row.updatedAt.toLocaleDateString("fr-FR")}</p>}
         </div>
       </div>
@@ -78,7 +121,8 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
         restrictToReporter={ctx.role === "salarie" && !!def.reporterFields}
         refs={refs}
         saved={!!sp.ok}
-        linkedActions={linkedActions.map((a) => ({ id: a.id, titre: a.titre, statut: a.statut ?? "" }))}
+        linkedActions={linkedActions.map((a) => ({ id: a.id, titre: a.titre, statut: a.statut ?? "", responsable: a.responsable ?? "", echeance: a.echeance }))}
+        aside={aside}
       />
     </div>
   );

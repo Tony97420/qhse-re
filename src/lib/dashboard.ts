@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import type { Ctx } from "./context";
 import { daysFrom, stockAlert } from "./format";
+import { estClose } from "./modules";
 
 export async function dashboardData(ctx: Ctx) {
   const org = { organizationId: ctx.orgId };
@@ -30,7 +31,7 @@ export async function dashboardData(ctx: Ctx) {
     : new Set<string | null>();
   const nonControles = tracteurs.filter((t) => !faits.has(t.id));
 
-  const open = actions.filter((a) => a.statut !== "Fait");
+  const open = actions.filter((a) => !estClose(a.statut));
   const late = open.filter((a) => (daysFrom(a.echeance) ?? 1) < 0);
   const byOrigin = new Map<string, number>();
   for (const a of open) byOrigin.set(a.origine ?? "Autre", (byOrigin.get(a.origine ?? "Autre") ?? 0) + 1);

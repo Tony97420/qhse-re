@@ -35,3 +35,23 @@ Les migrations de base de données s’appliquent au démarrage de l’applicati
   ```sh
   docker compose exec -T db pg_restore -U qhse -d qhse --clean < backups/qhse_AAAA-MM-JJ_HHMM.dump
   ```
+
+## Veille réglementaire automatique
+1. Créer un compte gratuit sur https://piste.gouv.fr, créer une application et l’abonner à l’API « Légifrance ».
+2. Copier ses identifiants dans `deploy/.env` (`LEGIFRANCE_CLIENT_ID`, `LEGIFRANCE_CLIENT_SECRET`) et choisir un `CRON_SECRET`.
+3. `docker compose up -d` puis, sur le serveur, ajouter la tâche hebdomadaire (lundi 7 h, heure de La Réunion) avec `crontab -e` :
+   ```
+   0 3 * * 1 curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://qhse.re/api/veille > /dev/null
+   ```
+Sur la préversion Vercel, la tâche est déclarée dans `vercel.json` : il suffit d’ajouter les mêmes variables dans le projet Vercel.
+
+## Reprise de l’historique du plan d’actions (EN-QUA 011)
+Une seule fois, **sur le serveur définitif** (le fichier contient des données réelles) :
+```sh
+cd qhse-re && npm ci
+# Essai : lit et normalise le fichier, affiche le bilan, n’écrit rien
+DATABASE_URL=postgresql://qhse:<mot de passe>@localhost:5432/qhse npx tsx scripts/import-plan-actions.ts "EN-QUA 011.xlsx" --entreprise "<nom de l’entreprise>" --essai
+# Import réel : même commande sans --essai
+```
+La base doit être joignable depuis le serveur (exposer le port 5432 sur 127.0.0.1 le temps de l’import, ou lancer la commande dans un conteneur Node relié au réseau de `docker compose`).
+Chaque ligne devient un constat, « Action corrective » et « Action préventive » deviennent ses actions ; les valeurs hors liste sont gardées dans « Commentaires ».

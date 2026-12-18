@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { BIBLIOTHEQUE } from "../src/lib/bibliotheque";
+import { EXIGENCES_DE_BASE } from "../src/lib/veille-base";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 const day = (n: number) => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
@@ -19,7 +20,9 @@ export const DEMO_USERS = [
 
 async function main() {
   if ((await prisma.organization.count()) > 0 && !process.env.SEED_FORCE) {
-    console.log("Une entreprise existe déjà : rien à faire.");
+    // Préversion déjà installée : on ajoute seulement les exemples des nouveaux modules aux entreprises démo.
+    for (const org of await prisma.organization.findMany({ where: { slug: { startsWith: "demo-" } } })) await complements(org.id);
+    console.log("Une entreprise existe déjà : exemples complétés pour les entreprises démo.");
     return;
   }
   const org = await prisma.organization.create({ data: { id: crypto.randomUUID(), name: "Entreprise démo", slug: `demo-${Date.now()}`, createdAt: new Date() } });
@@ -49,7 +52,7 @@ async function main() {
     { ...o, titre: "Remplacer la plaque de quai n°2", origine: "Situation dangereuse", responsable: "Maintenance", echeance: day(7), priorite: "Haute", statut: "En cours" },
     { ...o, titre: "Former les magasiniers aux gestes et postures", origine: "Accident", responsable: "RH", echeance: day(-3), priorite: "Normale", statut: "À faire" },
     { ...o, titre: "Installer un interverrouillage sur la scie", origine: "DUER", responsable: "Chef d’atelier", echeance: day(25), priorite: "Haute", statut: "À faire" },
-    { ...o, titre: "Rédiger le mode opératoire de transvasement", origine: "DUER", responsable: "Resp. labo", echeance: day(-20), priorite: "Normale", statut: "Fait" },
+    { ...o, titre: "Rédiger le mode opératoire de transvasement", origine: "DUER", responsable: "Resp. labo", echeance: day(-20), priorite: "Normale", statut: "Clôturée" },
   ] });
   await prisma.document.createMany({ data: [
     { ...o, type: "Procédure", processus: "QHSE", code: "PR-QHS-001", titre: "Gestion des situations dangereuses", version: "B", statut: "Diffusé", redacteur: "Bruno Animateur", verificateur: "Chloé Manager", approbateur: "Alice Admin", dateApplication: day(-60) },
@@ -83,7 +86,34 @@ async function main() {
   }
   await prisma.stopWork.create({ data: { ...o, date: day(0), heure: "07:42", lieu: "Station Saint-Denis Centre", motif: "Zone de dépotage non conforme", description: "Véhicules garés sur l’aire de dépotage, impossible de baliser.", declarant: "David Salarié", statut: "Arrêt en cours" } });
   await prisma.intervention.create({ data: { ...o, date: day(-1), urgence: "Moyenne", description: "Voyant ABS allumé par intermittence", localisation: "Dépôt du Port", demandeur: "David Salarié", statut: "Nouvelle" } });
+  await complements(org.id);
   console.log(`Entreprise démo créée. Comptes : ${DEMO_USERS.map((u) => u.email).join(", ")} / ${DEMO_PASSWORD}`);
+}
+
+/** Exemples du plan d’actions (constats) et de la veille réglementaire. Ne fait rien s’ils existent déjà. */
+async function complements(orgId: string) {
+  if ((await prisma.constat.count({ where: { organizationId: orgId } })) > 0) return;
+  const o = { organizationId: orgId };
+  const an = new Date().getFullYear();
+  const client = await prisma.prestataire.findFirst({ where: { ...o, type: "Donneur d’ordre" } });
+  const site = await prisma.site.findFirst({ where: { ...o, type: "Station-service" } });
+  const tracteur = await prisma.vehicule.findFirst({ where: { ...o, type: "Tracteur" }, orderBy: { immatriculation: "asc" } });
+  const stop = await prisma.stopWork.findFirst({ where: o });
+  const c1 = await prisma.constat.create({ data: { ...o, numero: `${an}-0001`, date: day(-12), categorie: "Tournée sécurité", typeControle: "Tournée sûreté sécurité mensuelle", siteId: site?.id, clientId: client?.id, lieu: "Aire de dépotage", declarant: "Bruno Animateur", description: "Extincteur de l’aire de dépotage non vérifié depuis plus d’un an, plombage absent.", graviteReelle: 1, gravitePotentielle: 4, probabilite: 2, impacts: "Sécurité, Réglementaire", causesImmediates: "Contrôle annuel non planifié", causesProfondes: "Pas de suivi des vérifications périodiques sur ce site", statut: "En traitement" } });
+  const c2 = await prisma.constat.create({ data: { ...o, numero: `${an}-0002`, date: day(-30), categorie: "Fiche incident", typeEvenement: "Déversement", vehiculeId: tracteur?.id, clientId: client?.id, lieu: "Station Saint-Denis Centre", declarant: "David Salarié", description: "Égouttures de gazole au débranchement du flexible, environ 2 litres, absorbées.", graviteReelle: 2, gravitePotentielle: 3, probabilite: 3, impacts: "Environnement, Image", analyse: "Flexible vidangé trop tôt", causesImmediates: "Vanne de pied fermée après le débranchement", causesProfondes: "Mode opératoire de dépotage pas affiché en cabine", consequences: "Absorbant utilisé, pas de pollution du réseau", statut: "Clôturé", dateCloture: day(-8), cloturePar: "Bruno Animateur" } });
+  if (stop) await prisma.constat.create({ data: { ...o, numero: `${an}-0003`, date: stop.date ?? day(0), heure: stop.heure, categorie: "Stop work", lieu: stop.lieu, declarant: stop.declarant, description: `${stop.motif} : ${stop.description ?? ""}`, statut: "Ouvert", sourceModule: "stopwork", sourceId: stop.id } });
+  await prisma.constat.create({ data: { ...o, numero: `${an}-0004`, date: day(-5), categorie: "Toolbox", rattrapage: "Oui", declarant: "Bruno Animateur", description: "Toolbox « Dépotage en station » : 6 conducteurs présents, aucun écart.", statut: "Clôturé", dateCloture: day(-5) } });
+  await prisma.action.createMany({ data: [
+    { ...o, constatId: c1.id, type: "Corrective", titre: "Faire vérifier et plomber l’extincteur de l’aire de dépotage", origine: "Contrôle", responsable: "Chloé Manager", echeance: day(-2), priorite: "Haute", statut: "En cours" },
+    { ...o, constatId: c1.id, type: "Préventive", titre: "Ajouter les vérifications périodiques de chaque site au planning QHSE", origine: "Contrôle", responsable: "Bruno Animateur", echeance: day(20), priorite: "Normale", statut: "À faire" },
+    { ...o, constatId: c2.id, type: "Corrective", titre: "Rappeler la séquence de fermeture des vannes aux conducteurs", origine: "Accident", responsable: "Bruno Animateur", echeance: day(-20), priorite: "Normale", statut: "Clôturée", dateCloture: day(-22), cloturePar: "Bruno Animateur", dateVerification: day(-1), resultat: "Toolbox faite le 3 du mois" },
+    { ...o, constatId: c2.id, type: "Préventive", titre: "Afficher le mode opératoire de dépotage dans chaque cabine", origine: "Accident", responsable: "Chloé Manager", echeance: day(-10), priorite: "Normale", statut: "Clôturée", dateCloture: day(-8), cloturePar: "Chloé Manager", dateVerification: day(22), actionClient: "Le client rappelle l’interdiction de stationner sur l’aire de dépotage" },
+  ] });
+  if ((await prisma.exigence.count({ where: o })) === 0) {
+    for (const [i, e] of EXIGENCES_DE_BASE.entries()) {
+      await prisma.exigence.create({ data: { ...o, ...e, applicable: i < 6 ? "Applicable" : "À évaluer", conformite: i === 4 ? "Partiellement conforme" : i < 4 ? "Conforme" : "À évaluer", prochaineEvaluation: day(i === 4 ? -3 : 60 + i * 10), responsable: "Bruno Animateur" } });
+    }
+  }
 }
 
 main().finally(() => prisma.$disconnect());

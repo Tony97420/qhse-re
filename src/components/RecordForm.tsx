@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { Copy, ListPlus, Trash2 } from "lucide-react";
 import { createLinkedAction, deleteRecord, newDocumentVersion, saveRecord } from "@/app/actions";
-import { MODULES, riskLevel, type Field, type ModuleKey } from "@/lib/modules";
+import { MODULES, criticite, riskLevel, type Field, type ModuleKey } from "@/lib/modules";
+import { frDate } from "@/lib/format";
 import { Badge } from "./Cell";
 import type { RefOption } from "@/lib/records";
 
@@ -21,8 +22,10 @@ type Props = {
   canNewVersion: boolean;
   restrictToReporter: boolean;
   saved: boolean;
-  linkedActions: { id: string; titre: string; statut: string }[];
+  linkedActions: { id: string; titre: string; statut: string; responsable?: string; echeance?: Date | null }[];
   refs: Partial<Record<ModuleKey, RefOption[]>>;
+  /** Contenu affiché entre le formulaire et les actions liées (lien vers le constat, la fiche d’origine…). */
+  aside?: ReactNode;
 };
 
 /** Réduit une photo de téléphone avant l’envoi (1600 px, JPEG). */
@@ -71,7 +74,7 @@ export function RecordForm(p: Props) {
     const v = values[f.key] ?? "";
     const disabled = !p.canEdit || (p.restrictToReporter && !!p.id);
     const label = (
-      <label htmlFor={id}>
+      <label htmlFor={f.type === "multi" ? undefined : id} id={`${id}-l`}>
         {f.label}
         {f.required && <span aria-hidden="true"> *</span>}
         {f.hint && <span className="hint"> · {f.hint}</span>}
@@ -89,6 +92,30 @@ export function RecordForm(p: Props) {
         </select>
       );
       if (p.restrictToReporter && p.id && f.key === def.statusField) control = <div><Badge value={v} /></div>;
+    } else if (f.type === "multi") {
+      const chosen = new Set(v.split(", ").filter(Boolean));
+      control = (
+        <div className="checks" role="group" aria-labelledby={`${id}-l`}>
+          {f.options!.map((o) => (
+            <label key={o} className="checkopt">
+              <input
+                type="checkbox"
+                name={f.key}
+                value={o}
+                checked={chosen.has(o)}
+                disabled={disabled}
+                onChange={(e) => {
+                  const next = new Set(chosen);
+                  if (e.target.checked) next.add(o);
+                  else next.delete(o);
+                  set(f.key, f.options!.filter((x) => next.has(x)).join(", "));
+                }}
+              />
+              {o}
+            </label>
+          ))}
+        </div>
+      );
     } else if (f.type === "ref") {
       const opts = p.refs[f.ref!] ?? [];
       control = (
@@ -134,16 +161,27 @@ export function RecordForm(p: Props) {
         />
       );
     }
-    return (
+    const field = (
       <div key={f.key} className={`field${f.full ? " full" : ""}`}>
         {label}
         {control}
       </div>
     );
+    return f.section ? [<h2 key={`s-${f.key}`} className="fieldsection">{f.section}</h2>, field] : field;
   }
 
-  const score = Number(values.gravite || 0) * Number(values.probabilite || 0);
+  const score = p.module === "constats" ? criticite(values) : Number(values.gravite || 0) * Number(values.probabilite || 0);
   const lvl = riskLevel(score);
+  const calc = (
+    <div key="calc" className="riskcalc" aria-live="polite">
+      <span className={`score t-${lvl.tone}`}>{score || "–"}</span>
+      {score
+        ? `${p.module === "constats" ? "Criticité : niveau" : "Risque"} ${lvl.label.toLowerCase()}`
+        : p.module === "constats"
+          ? "Criticité : gravité potentielle × probabilité."
+          : "Choisissez la gravité et la probabilité pour coter le risque."}
+    </div>
+  );
 
   return (
     <>
@@ -151,13 +189,8 @@ export function RecordForm(p: Props) {
       {state?.error && <div className="alert error" role="alert">{state.error}</div>}
       <form action={action}>
         <div className="fields">
-          {visible.map(renderField)}
-          {p.module === "risques" && (
-            <div className="riskcalc" aria-live="polite">
-              <span className={`score t-${lvl.tone}`}>{score || "–"}</span>
-              {score ? `Risque ${lvl.label.toLowerCase()}` : "Choisissez la gravité et la probabilité pour coter le risque."}
-            </div>
-          )}
+          {visible.map((f) => (p.module === "constats" && f.key === "probabilite" ? [renderField(f), calc] : renderField(f)))}
+          {p.module === "risques" && calc}
         </div>
         {(p.canEdit && !(p.restrictToReporter && p.id)) || p.canDelete || p.canCreateAction || p.canNewVersion ? (
           <div className="formbar">
@@ -168,7 +201,7 @@ export function RecordForm(p: Props) {
             )}
             {p.canCreateAction && (
               <button className="btn btn-ghost" type="submit" formAction={createLinkedAction.bind(null, p.module, p.id!)} formNoValidate>
-                <ListPlus size={18} /> Créer une action liée
+                <ListPlus size={18} /> {p.module === "constats" ? "Ajouter une action" : "Créer une action liée"}
               </button>
             )}
             {p.canNewVersion && (
@@ -193,13 +226,21 @@ export function RecordForm(p: Props) {
           </div>
         ) : null}
       </form>
+      {p.aside}
       {p.linkedActions.length > 0 && (
         <section style={{ marginTop: 32 }}>
           <h2>Actions liées</h2>
           <ul className="feed">
             {p.linkedActions.map((a) => (
-              <li key={a.id} style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <Link href={`/actions/${a.id}`}>{a.titre}</Link>
+              <li key={a.id} style={{ justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <span>
+                  <Link href={`/actions/${a.id}`}>{a.titre}</Link>
+                  {(a.responsable || a.echeance) && (
+                    <span className="muted" style={{ display: "block", fontSize: "0.875rem" }}>
+                      {[a.responsable, a.echeance ? `échéance ${frDate(a.echeance)}` : ""].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </span>
                 <Badge value={a.statut} />
               </li>
             ))}
