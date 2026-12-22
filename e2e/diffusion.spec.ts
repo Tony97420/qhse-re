@@ -142,3 +142,35 @@ test("un document qualité diffusé s’envoie depuis sa fiche", async ({ page }
   await expect(page.getByRole("status")).toContainText("Document envoyé");
   await expect(page.getByRole("link", { name: "consigne.pdf" })).toBeVisible();
 });
+
+test("chaque destinataire est prévenu par e-mail ; un échec se voit et se renvoie", async ({ page }) => {
+  type Email = { a: string; brut: string };
+  const titre = `Alerte ${test.info().project.name} ${Date.now()}`;
+  const recus = async () => ((await (await page.request.get("http://localhost:3999/emails")).json()) as Email[]).filter((e) => e.brut.includes(titre));
+  await login(page, "animateur");
+  await page.goto("/diffusions/nouveau");
+  await expect(page.getByText(/reçoit un e-mail/)).toBeVisible();
+  await page.locator("input[type=file]").setInputFiles({ name: "note.pdf", mimeType: "application/pdf", buffer: pdf("note") });
+  await page.getByLabel(/^Titre/).fill(titre);
+  await page.getByLabel(/^Catégorie/).selectOption("Note de service");
+  await page.getByLabel(/^David Salarié/).check();
+  await page.getByLabel(/^Alice Admin/).check();
+  await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("prévenu par e-mail");
+  const id = page.url().match(/diffusions\/(\w+)/)![1];
+
+  await expect.poll(async () => (await recus()).map((e) => e.a)).toEqual(["salarie@demo.qhse.re"]);
+  // Le lien mène à l’envoi ; le fichier n’est pas joint.
+  const brut = (await recus())[0].brut.replace(/=\n/g, "");
+  expect(brut).toContain(`/diffusions/${id}`);
+  expect(brut).not.toContain("note.pdf");
+
+  // L’adresse de l’administratrice est refusée par le serveur de test.
+  const alice = page.getByRole("row", { name: /Alice Admin/ });
+  await expect(async () => { await page.reload(); await expect(alice.getByText("Adresse refusée")).toBeVisible({ timeout: 500 }); }).toPass();
+  await shot(page, "diffusion-email");
+  await page.getByRole("button", { name: "Envoyer l’e-mail à la personne non prévenue" }).click();
+  await expect(page.getByRole("status")).toContainText("Envoi des e-mails terminé");
+  // Personne n’est prévenu deux fois.
+  expect(await recus()).toHaveLength(1);
+});

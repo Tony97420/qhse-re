@@ -29,6 +29,12 @@ services:
       LEGIFRANCE_CLIENT_ID: ${LEGIFRANCE_CLIENT_ID:-}
       LEGIFRANCE_CLIENT_SECRET: ${LEGIFRANCE_CLIENT_SECRET:-}
       CRON_SECRET: ${CRON_SECRET:-}
+      # Alertes par e-mail (facultatif) : boîte d’envoi, par exemple celle du domaine chez LWS.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
       # Identifie l’application auprès du service météo (site ou e-mail de contact).
       METEO_USER_AGENT: ${METEO_USER_AGENT:-application-qhse/1.0 https://${DOMAIN}}
 

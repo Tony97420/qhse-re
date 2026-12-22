@@ -90,3 +90,14 @@ docker compose --profile outils run --rm outils npx tsx scripts/import-referenti
 ## Taille des documents diffusés
 Un envoi peut contenir 25 Mo de fichiers sur le serveur LWS, 4 Mo sur la préversion Vercel (limite de Vercel : 4,5 Mo par requête).
 Les fichiers sont enregistrés dans la base, donc compris dans la sauvegarde quotidienne.
+
+## Alertes par e-mail
+À chaque document envoyé, les destinataires reçoivent un e-mail avec un lien vers l’application (jamais le fichier lui-même).
+Sans réglage, rien n’est envoyé et le reste fonctionne.
+1. Créer une boîte d’envoi, par exemple `notifications@qhse.re`, chez l’hébergeur du domaine.
+2. Renseigner `SMTP_HOST`, `SMTP_PORT` (465, ou 587), `SMTP_USER` et `SMTP_PASSWORD` dans `deploy/.env` sur le serveur, puis `docker compose up -d`.
+   Sur Vercel : Settings › Environment Variables, puis redéployer.
+3. Pour éviter les indésirables, activer SPF et DKIM pour le domaine.
+
+La connexion est toujours chiffrée. Les comptes de démonstration (`@demo.…`) ne reçoivent rien.
+Un échec s’affiche dans le suivi de l’envoi, avec un bouton pour renvoyer.

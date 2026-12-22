@@ -1,9 +1,36 @@
-// Imite les API de l’IGN (géocodage, itinéraire) et de MET Norway pour les tests.
+// Imite les API de l’IGN (géocodage, itinéraire), de MET Norway et une boîte d’envoi d’e-mails pour les tests.
 import { createServer } from "node:http";
+import { createServer as createTcp } from "node:net";
+
+/** E-mails reçus par le faux serveur SMTP, lus par les tests sur /emails. L’adresse admin@ est refusée. */
+const emails = [];
+createTcp((s) => {
+  let tampon = "", corps = null, a = "";
+  s.on("error", () => {});
+  s.write("220 test\r\n");
+  s.on("data", (d) => {
+    tampon += d;
+    for (let i; (i = tampon.indexOf("\r\n")) >= 0; ) {
+      const l = tampon.slice(0, i);
+      tampon = tampon.slice(i + 2);
+      if (corps !== null) {
+        if (l === ".") { emails.push({ a, brut: corps }); corps = null; s.write("250 ok\r\n"); }
+        else corps += l + "\n";
+      } else if (/^RCPT/i.test(l)) {
+        a = l.match(/<(.*?)>/)[1];
+        s.write(a.startsWith("admin@") ? "550 boite inconnue\r\n" : "250 ok\r\n");
+      } else if (/^DATA/i.test(l)) { corps = ""; s.write("354 go\r\n"); }
+      else if (/^QUIT/i.test(l)) s.end("221 bye\r\n");
+      else s.write("250 ok\r\n");
+    }
+  });
+}).listen(3998);
 
 createServer((req, res) => {
   const u = new URL(req.url, "http://localhost:3999");
   const json = (o, code = 200) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
+
+  if (u.pathname === "/emails") return json(emails);
 
   // Un résultat en métropole d’abord : l’application doit l’écarter.
   if (u.pathname === "/geocodage/search")

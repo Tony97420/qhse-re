@@ -697,6 +697,9 @@ model DiffusionDestinataire {
   ouverts        String[]  @default([])
   ouvertLe       DateTime?
   confirmeLe     DateTime?
+  /// Alerte par e-mail : date d’envoi, ou raison de l’échec.
+  emailLe        DateTime?
+  emailErreur    String?
   createdAt      DateTime  @default(now())
 
   @@unique([diffusionId, userId])
