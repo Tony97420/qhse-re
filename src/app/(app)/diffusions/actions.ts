@@ -2,9 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getCtx, type Ctx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { CATEGORIES_DIFFUSION, EN_COURS, MAX_ENVOI, MAX_FICHIERS, RETIREE } from "@/lib/diffusions";
+import { emailConfigure } from "@/lib/email";
+import { prevenirParEmail } from "@/lib/diffusion-email";
 import { can } from "@/lib/permissions";
 import { aujourdhui } from "@/lib/plan";
 import { log, parseDate, storeFile } from "@/lib/records";
@@ -70,6 +73,7 @@ export async function creerDiffusion(_prev: DiffusionState, fd: FormData): Promi
     },
   });
   await log(ctx, "diffusions", d.id, "envoi", `${titre} (${personnes(destinataires.length)})`);
+  after(() => prevenirParEmail(ctx.orgId, d.id));
   revalidatePath("/", "layout");
   redirect(`/diffusions/${d.id}?ok=envoi`);
 }
@@ -88,8 +92,19 @@ export async function ajouterDestinataires(id: string, _prev: DiffusionState, fd
   if (destinataires.length === 0) return { error: "Choisissez au moins une personne." };
   const { count } = await prisma.diffusionDestinataire.createMany({ data: destinataires.map((x) => ({ ...x, diffusionId: id })), skipDuplicates: true });
   await log(ctx, "diffusions", id, "ajout de destinataires", `${d.titre} (${personnes(count)})`);
+  after(() => prevenirParEmail(ctx.orgId, id));
   revalidatePath("/", "layout");
   redirect(`/diffusions/${id}?ok=ajout`);
+}
+
+/** Envoie l’e-mail aux personnes qui ne l’ont pas reçu (échec, ou messagerie réglée après l’envoi). */
+export async function renvoyerEmails(id: string) {
+  const { ctx, d } = await diffusionModifiable(id);
+  if (!emailConfigure()) return;
+  const n = await prevenirParEmail(ctx.orgId, id);
+  await log(ctx, "diffusions", id, "e-mails renvoyés", `${d.titre} (${personnes(n)})`);
+  revalidatePath(`/diffusions/${id}`);
+  redirect(`/diffusions/${id}?ok=email`);
 }
 
 /** Retire l’envoi : les salariés ne le voient plus, les preuves de lecture restent. */

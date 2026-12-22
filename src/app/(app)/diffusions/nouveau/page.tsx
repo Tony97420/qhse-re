@@ -6,6 +6,7 @@ import { NouvelleDiffusion } from "@/components/diffusions/NouvelleDiffusion";
 import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { CATEGORIES_DIFFUSION, MAX_ENVOI, MAX_FICHIERS, candidats } from "@/lib/diffusions";
+import { emailConfigure } from "@/lib/email";
 import { isoDate } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { aujourdhui } from "@/lib/plan";
@@ -24,7 +25,7 @@ export default async function NouvelleDiffusionPage({ searchParams }: PageProps<
       <div className="pagehead">
         <div>
           <h1>Envoyer un document</h1>
-          <p>Chaque destinataire le trouve en tête de sa page d’accueil et doit confirmer qu’il l’a lu.</p>
+          <p>Chaque destinataire {emailConfigure() ? "reçoit un e-mail, " : ""}le trouve en tête de sa page d’accueil et doit confirmer qu’il l’a lu.</p>
         </div>
       </div>
       <NouvelleDiffusion

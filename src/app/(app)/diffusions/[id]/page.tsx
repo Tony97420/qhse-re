@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Mail } from "lucide-react";
 import { Badge } from "@/components/Cell";
 import { AjoutDestinataires } from "@/components/diffusions/AjoutDestinataires";
 import { Lecture } from "@/components/diffusions/Lecture";
@@ -12,7 +12,8 @@ import { prisma } from "@/lib/db";
 import { EN_COURS, candidats, dateHeure, enRetard, etatLecture, tailleLisible } from "@/lib/diffusions";
 import { frDate } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import { retirerDiffusion } from "../actions";
+import { emailConfigure } from "@/lib/email";
+import { renvoyerEmails, retirerDiffusion } from "../actions";
 
 export const metadata: Metadata = { title: "Document envoyé" };
 
@@ -33,6 +34,8 @@ export default async function DiffusionPage({ params, searchParams }: PageProps<
   const peutModifier = active && can(ctx.role, "update", "diffusions");
   const dejaLa = new Set(d.destinataires.map((x) => x.userId));
   const autres = peutModifier ? (await candidats(ctx)).filter((c) => !dejaLa.has(c.userId)) : [];
+  const email = emailConfigure();
+  const sansEmail = d.destinataires.filter((x) => !x.emailLe && !x.confirmeLe).length;
   const lus = d.destinataires.filter((x) => x.confirmeLe).length;
 
   return (
@@ -44,7 +47,7 @@ export default async function DiffusionPage({ params, searchParams }: PageProps<
           <p>{d.categorie} · envoyé par {d.auteurNom} le {dateHeure(d.createdAt)}</p>
         </div>
       </div>
-      {ok && suivi && <div className="alert success noprint" role="status">{ok === "ajout" ? "Destinataires ajoutés." : "Document envoyé. Les destinataires le voient dès leur page d’accueil."}</div>}
+      {ok && suivi && <div className="alert success noprint" role="status">{ok === "ajout" ? "Destinataires ajoutés." : ok === "email" ? "Envoi des e-mails terminé." : `Document envoyé. ${email ? "Chaque destinataire est prévenu par e-mail." : "Les destinataires le voient dès leur page d’accueil."}`}</div>}
       {!active && <div className="alert info">Cet envoi est retiré : les salariés ne le voient plus. Les preuves de lecture sont conservées.</div>}
       {d.dateLimite && <p className={enRetard(d) && lus < d.destinataires.length ? "retard" : undefined}><b>À lire avant le {frDate(d.dateLimite)}</b></p>}
       {d.message && <p className="consigne msg">{d.message}</p>}
@@ -65,12 +68,13 @@ export default async function DiffusionPage({ params, searchParams }: PageProps<
           </div>
           <div className="tablewrap">
             <table className="stack">
-              <thead><tr><th scope="col">Personne</th><th scope="col">État</th><th scope="col">Ouvert le</th><th scope="col">Confirmé le</th></tr></thead>
+              <thead><tr><th scope="col">Personne</th><th scope="col">État</th>{email && <th scope="col">E-mail</th>}<th scope="col">Ouvert le</th><th scope="col">Confirmé le</th></tr></thead>
               <tbody>
                 {d.destinataires.map((x) => (
                   <tr key={x.id}>
                     <td data-label="Personne"><b>{x.nom}</b></td>
                     <td data-label="État"><Badge value={etatLecture(x)} /></td>
+                    {email && <td data-label="E-mail">{x.emailLe ? dateHeure(x.emailLe) : x.emailErreur ? <span className="retard">{x.emailErreur}</span> : "Non envoyé"}</td>}
                     <td data-label="Ouvert le">{dateHeure(x.ouvertLe)}</td>
                     <td data-label="Confirmé le">{dateHeure(x.confirmeLe)}</td>
                   </tr>
@@ -78,6 +82,11 @@ export default async function DiffusionPage({ params, searchParams }: PageProps<
               </tbody>
             </table>
           </div>
+          {email && peutModifier && sansEmail > 0 && (
+            <form action={renvoyerEmails.bind(null, d.id)} className="noprint" style={{ marginTop: 16 }}>
+              <button className="btn btn-ghost btn-sm" type="submit"><Mail size={16} /> Envoyer l’e-mail {sansEmail > 1 ? `aux ${sansEmail} personnes non prévenues` : "à la personne non prévenue"}</button>
+            </form>
+          )}
           {autres.length > 0 && <AjoutDestinataires key={d.destinataires.length} id={d.id} candidats={autres} />}
           {peutModifier && (
             <form className="formbar noprint" action={retirerDiffusion.bind(null, d.id)}>
