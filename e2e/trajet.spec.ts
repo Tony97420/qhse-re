@@ -19,7 +19,7 @@ test("le chauffeur vérifie son itinéraire et la météo, puis le confirme", as
 
   await verifier(page, "Saint-Pierre");
   await expect(page.getByText("62 km, 58 min en voiture")).toBeVisible();
-  await expect(page.getByText("Par N1, N2")).toBeVisible();
+  await expect(page.getByText("Par N1, Route des Tamarins")).toBeVisible();
   await expect(page.getByText("Orage prévu : Saint-Pierre")).toBeVisible();
   await expect(page.getByText("Forte pluie : Saint-Pierre")).toBeVisible();
   await expect(page.getByText("06:30", { exact: true })).toBeVisible();

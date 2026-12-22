@@ -62,12 +62,14 @@ export async function resoudreLieu(ctx: Ctx, valeur: string): Promise<Lieu | { e
     try {
       const q = commune && !communeDans(site.adresse) ? `${site.adresse}, ${commune.nom}` : site.adresse;
       const params = new URLSearchParams({ q: q.slice(0, 200), limit: "5", lat: "-21.13", lon: "55.53" });
+      // Sans ce filtre, les adresses de métropole passent devant celles de La Réunion.
+      if (commune) params.set("citycode", commune.insee);
       const r = await fetch(`${GEOPF_URL}/geocodage/search?${params}`, { signal: AbortSignal.timeout(6_000), next: { revalidate: 7 * 86_400 } });
       if (r.ok) {
         const trouve = ((await r.json()) as Geocodage).features?.find(({ properties: p, geometry: g }) => {
           if (!g?.coordinates || !p?.citycode?.startsWith("974")) return false;
           // Adresse vague : on n’accepte que la commune attendue, ou un résultat très sûr.
-          return commune ? communeDans(p.city ?? "")?.nom === commune.nom && (p.score ?? 0) >= 0.5 : (p.score ?? 0) >= 0.7;
+          return commune ? p.citycode === commune.insee && (p.score ?? 0) >= 0.5 : (p.score ?? 0) >= 0.7;
         });
         if (trouve) return { nom: site.nom, lon: trouve.geometry!.coordinates![0], lat: trouve.geometry!.coordinates![1], approximatif: false };
       }
@@ -84,8 +86,15 @@ type ReponseItineraire = {
   distance?: number;
   duration?: number;
   geometry?: { coordinates?: [number, number][] };
-  portions?: { steps?: { distance?: number; attributes?: { name?: { cpx_numero?: string } } }[] }[];
+  portions?: { steps?: { distance?: number; attributes?: { name?: string } }[] }[];
 };
+
+/** Garde les grandes routes (« N1 », « Route des Tamarins »), pas les rues, que l’IGN écrit en capitales abrégées. */
+function nomRoute(nom = "") {
+  const nationale = /^RTE NATIONALE NUMERO (\d+)$/.exec(nom);
+  if (nationale) return `N${nationale[1]}`;
+  return /^[ND]\d+$/.test(nom) || /[a-z]/.test(nom) ? nom : "";
+}
 
 export async function calculerItineraire(a: Lieu, b: Lieu): Promise<Itineraire | null> {
   const params = new URLSearchParams({
@@ -99,10 +108,10 @@ export async function calculerItineraire(a: Lieu, b: Lieu): Promise<Itineraire |
     const j = (await r.json()) as ReponseItineraire;
     const points = j.geometry?.coordinates ?? [];
     if (typeof j.distance !== "number" || typeof j.duration !== "number" || points.length < 2) throw new Error("réponse incomplète");
-    // Routes numérotées qui portent au moins 10 % du trajet, dans l’ordre de passage.
+    // Routes qui portent au moins 10 % du trajet, dans l’ordre de passage.
     const parRoute = new Map<string, number>();
     for (const s of j.portions?.flatMap((p) => p.steps ?? []) ?? []) {
-      const n = s.attributes?.name?.cpx_numero;
+      const n = nomRoute(s.attributes?.name);
       if (n) parRoute.set(n, (parRoute.get(n) ?? 0) + (s.distance ?? 0));
     }
     const routes = [...parRoute].filter(([, km]) => km >= j.distance! * 0.1).map(([n]) => n);
@@ -230,7 +239,7 @@ export async function preparerTrajet(ctx: Ctx, d: Demande): Promise<Trajet | { e
     for (const part of [1 / 3, 2 / 3]) {
       const [lon, lat] = itineraire.points[Math.round(n * part)];
       const nom = communeLaPlusProche(lat, lon).nom;
-      if (!jalons.some((j) => j.lieu === nom)) jalons.push({ lieu: nom, lat, lon, a: new Date(depart.getTime() + itineraire.dureeMin * 60_000 * part) });
+      if (nom !== communeLaPlusProche(vers.lat, vers.lon).nom && !jalons.some((j) => j.lieu === nom)) jalons.push({ lieu: nom, lat, lon, a: new Date(depart.getTime() + itineraire.dureeMin * 60_000 * part) });
     }
   }
   jalons.push({ lieu: vers.nom, lat: vers.lat, lon: vers.lon, a: new Date(depart.getTime() + (itineraire?.dureeMin ?? 0) * 60_000) });

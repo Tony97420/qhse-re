@@ -18,9 +18,9 @@ createServer((req, res) => {
     if (b[1] === -21.1342) return json({ message: "panne" }, 500); // Cilaos : service en panne
     const coordinates = Array.from({ length: 10 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / 9, a[1] + ((b[1] - a[1]) * i) / 9]);
     return json({ distance: 62.4, duration: 58, geometry: { type: "LineString", coordinates }, portions: [{ steps: [
-      { distance: 2, attributes: { name: { cpx_numero: "" } } },
-      { distance: 45, attributes: { name: { cpx_numero: "N1" } } },
-      { distance: 15, attributes: { name: { cpx_numero: "N2" } } },
+      { distance: 2, attributes: { name: "" } },
+      { distance: 45, attributes: { name: "N1" } },
+      { distance: 15, attributes: { name: "Route des Tamarins" } },
     ] }] });
   }
 
