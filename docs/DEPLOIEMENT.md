@@ -7,24 +7,29 @@
 - Le nom de domaine `qhse.re` pointé vers l’adresse IP du serveur (enregistrement DNS A).
 
 ## Installation (une seule fois)
-```sh
-# Sur le serveur
-curl -fsSL https://get.docker.com | sh
-git clone https://github.com/<compte>/qhse-re.git && cd qhse-re/deploy
-cp .env.example .env
-# Remplir .env : générer les deux secrets avec
-openssl rand -hex 24   # POSTGRES_PASSWORD
-openssl rand -hex 32   # BETTER_AUTH_SECRET
-docker compose up -d --build
-```
-Ouvrir https://qhse.re : la page « Installation » crée l’entreprise et le compte administrateur.
-Le certificat HTTPS est obtenu automatiquement par Caddy.
+Le serveur est mis à jour **automatiquement par GitHub** à chaque fusion sur `main`
+(`.github/workflows/deploiement-lws.yml`). Personne n’a besoin de s’y connecter ensuite.
+
+1. Commander un VPS **Ubuntu 24.04**, 4 Go de RAM minimum, et noter le mot de passe root.
+2. Faire pointer `qhse.re` et `www.qhse.re` (enregistrements A) vers l’adresse IP du VPS.
+3. Se connecter en root (`ssh root@<IP>`), copier le contenu de `scripts/preparer-serveur.sh`
+   dans un fichier `preparer.sh`, puis lancer `sh preparer.sh`. Le script installe Docker, le pare-feu
+   (22, 80, 443), fail2ban, les mises à jour de sécurité automatiques, crée l’utilisateur `qhse`
+   et sa clé de déploiement. Il affiche à la fin trois valeurs.
+4. Sur GitHub : dépôt › *Settings* › *Secrets and variables* › *Actions* › *New repository secret* :
+   `LWS_HOST`, `LWS_KNOWN_HOSTS`, `LWS_SSH_KEY` (les trois valeurs affichées).
+   Facultatif : `LWS_DOMAIN` si le domaine n’est pas `qhse.re`.
+5. Onglet *Actions* › « Déploiement LWS » › *Run workflow*. Au premier passage, le fichier
+   `deploy/.env` est créé **sur le serveur** avec des secrets tirés au hasard (jamais transmis).
+6. Ouvrir https://qhse.re : la page « Installation » crée l’entreprise et le compte administrateur.
+   Le certificat HTTPS est obtenu automatiquement par Caddy. Aucune donnée de démonstration n’est créée.
 
 ## Mettre à jour
+Rien à faire : chaque fusion sur `main` relance le déploiement. Les migrations de base de données
+s’appliquent au démarrage de l’application. Manuellement, en tant que `qhse` :
 ```sh
-cd qhse-re && git pull && cd deploy && docker compose up -d --build
+cd ~/qhse-re/deploy && docker compose up -d --build
 ```
-Les migrations de base de données s’appliquent au démarrage de l’application.
 
 ## Sauvegardes
 - Le service `backup` fait un `pg_dump` complet **chaque jour** dans `deploy/backups/`
@@ -38,11 +43,9 @@ Les migrations de base de données s’appliquent au démarrage de l’applicati
 
 ## Veille réglementaire automatique
 1. Créer un compte gratuit sur https://piste.gouv.fr, créer une application et l’abonner à l’API « Légifrance ».
-2. Copier ses identifiants dans `deploy/.env` (`LEGIFRANCE_CLIENT_ID`, `LEGIFRANCE_CLIENT_SECRET`) et choisir un `CRON_SECRET`.
-3. `docker compose up -d` puis, sur le serveur, ajouter la tâche hebdomadaire (lundi 7 h, heure de La Réunion) avec `crontab -e` :
-   ```
-   0 3 * * 1 curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://qhse.re/api/veille > /dev/null
-   ```
+2. Copier ses identifiants dans `deploy/.env` sur le serveur (`LEGIFRANCE_CLIENT_ID`, `LEGIFRANCE_CLIENT_SECRET`).
+3. `docker compose up -d`. La tâche hebdomadaire (lundi 7 h, heure de La Réunion) est assurée par le service
+   `veille` ; `CRON_SECRET` est déjà généré au premier déploiement.
 Sur la préversion Vercel, la tâche est déclarée dans `vercel.json` : il suffit d’ajouter les mêmes variables dans le projet Vercel.
 
 ## Reprise de l’historique du plan d’actions (EN-QUA 011)
@@ -74,3 +77,16 @@ Rien à créer : les deux services sont gratuits et sans clé.
 - Météo : MET Norway (`api.met.no`). Le service demande que l’application s’identifie : renseigner `METEO_USER_AGENT`,
   par exemple `qhse/1.0 contact@mondomaine.re` (par défaut sur le serveur : l’adresse du site ; à ajouter aussi dans Vercel).
 Le serveur doit pouvoir joindre ces deux adresses. Seules des coordonnées et des adresses de sites y sont envoyées.
+
+## Lancer une reprise sur le serveur
+Déposer les fichiers Excel dans `~/qhse-re/deploy/import/` (WinSCP, FileZilla ou `scp`), jamais dans le dépôt GitHub.
+```sh
+cd ~/qhse-re/deploy
+docker compose --profile outils run --rm outils npx tsx scripts/import-referentiels.ts \
+  --entreprise "<nom>" --annuaire /import/annuaire.xlsx --parc /import/parc.xlsm --essai
+# puis la même commande sans --essai ; idem pour scripts/import-plan-actions.ts
+```
+
+## Taille des documents diffusés
+Un envoi peut contenir 25 Mo de fichiers sur le serveur LWS, 4 Mo sur la préversion Vercel (limite de Vercel : 4,5 Mo par requête).
+Les fichiers sont enregistrés dans la base, donc compris dans la sauvegarde quotidienne.
