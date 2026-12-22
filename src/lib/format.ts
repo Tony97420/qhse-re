@@ -19,9 +19,9 @@ export type Tone = "critical" | "high" | "medium" | "ok" | "info" | "";
 
 const TONES: [RegExp, Tone][] = [
   [/^(Élevée|Haute|Hors service|Accident du travail|Accident de la route|Déversement|Incendie, explosion|Nouveau|Nouvelle|À analyser|Rupture|Périmé|En retard|Arrêt en cours|Urgente|Immobilisé|Non conforme|Éliminé|Insuffisant|Non efficace|Ouvert)$/, "critical"],
-  [/^(Moyenne|En cours|En analyse|Vérification|Approbation|En maintenance|Accident de trajet|Stock bas|Bientôt périmé|À faire|À reporter|Reprise autorisée|En traitement|Partiellement conforme|Partiellement efficace|À évaluer|À planifier)$/, "high"],
-  [/^(Brouillon|Rédaction|Presqu’accident|Soin bénin|Normale|Passable|Archivée|En attente validation|En attente client|RDV pris)$/, "medium"],
-  [/^(Fait|Clos|Traité|Diffusé|En service|Terminé|Signé|Analysé|OK|Faible|Basse|Réalisée|Actif|Conforme|Assez bien|Très bien|Clôturée|Clôturé|Efficace|Applicable|Active)$/, "ok"],
+  [/^(Moyenne|En cours|En analyse|Vérification|Approbation|En maintenance|Accident de trajet|Stock bas|Bientôt périmé|À faire|À reporter|Reprise autorisée|En traitement|Partiellement conforme|Partiellement efficace|À évaluer|À planifier|À lire|Ouvert, non confirmé)$/, "high"],
+  [/^(Brouillon|Rédaction|Presqu’accident|Soin bénin|Normale|Passable|Archivée|En attente validation|En attente client|RDV pris|Pas ouvert)$/, "medium"],
+  [/^(Fait|Lu|Clos|Traité|Diffusé|En service|Terminé|Signé|Analysé|OK|Faible|Basse|Réalisée|Actif|Conforme|Assez bien|Très bien|Clôturée|Clôturé|Efficace|Applicable|Active)$/, "ok"],
 ];
 
 export function toneOf(v: string): Tone {

@@ -71,6 +71,13 @@ DATABASE_URL=… npx tsx scripts/import-referentiels.ts --entreprise "<nom de l�
 - Onglet « A » → échéances du parc (visite technique, limiteur, chronotachygraphe, extincteurs, VGP…).
 - Relançable sans doublon. Les logos se déposent ensuite dans Ressources › Sociétés.
 
+## Itinéraire et météo
+Rien à créer : les deux services sont gratuits et sans clé.
+- Itinéraire et adresses : Géoplateforme de l’IGN (`data.geopf.fr`), calcul pour une voiture.
+- Météo : MET Norway (`api.met.no`). Le service demande que l’application s’identifie : renseigner `METEO_USER_AGENT`,
+  par exemple `qhse/1.0 contact@mondomaine.re` (par défaut sur le serveur : l’adresse du site ; à ajouter aussi dans Vercel).
+Le serveur doit pouvoir joindre ces deux adresses. Seules des coordonnées et des adresses de sites y sont envoyées.
+
 ## Lancer une reprise sur le serveur
 Déposer les fichiers Excel dans `~/qhse-re/deploy/import/` (WinSCP, FileZilla ou `scp`), jamais dans le dépôt GitHub.
 ```sh
@@ -80,9 +87,6 @@ docker compose --profile outils run --rm outils npx tsx scripts/import-referenti
 # puis la même commande sans --essai ; idem pour scripts/import-plan-actions.ts
 ```
 
-## Itinéraire et météo
-Rien à créer : les deux services sont gratuits et sans clé.
-- Itinéraire et adresses : Géoplateforme de l’IGN (`data.geopf.fr`), calcul pour une voiture.
-- Météo : MET Norway (`api.met.no`). Le service demande que l’application s’identifie : renseigner `METEO_USER_AGENT`,
-  par exemple `qhse/1.0 contact@mondomaine.re` (par défaut sur le serveur : l’adresse du site ; à ajouter aussi dans Vercel).
-Le serveur doit pouvoir joindre ces deux adresses. Seules des coordonnées et des adresses de sites y sont envoyées.
+## Taille des documents diffusés
+Un envoi peut contenir 25 Mo de fichiers sur le serveur LWS, 4 Mo sur la préversion Vercel (limite de Vercel : 4,5 Mo par requête).
+Les fichiers sont enregistrés dans la base, donc compris dans la sauvegarde quotidienne.

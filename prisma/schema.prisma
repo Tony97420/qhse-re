@@ -649,3 +649,56 @@ model Echeance {
   @@index([organizationId, dateLimite])
   @@index([vehiculeId])
 }
+
+/// Envoi d’un ou plusieurs documents à des salariés, avec confirmation de lecture.
+model Diffusion {
+  id             String    @id @default(cuid())
+  organizationId String
+  titre          String
+  categorie      String
+  message        String?
+  dateLimite     DateTime? @db.Date
+  documentId     String?
+  statut         String    @default("En cours")
+  auteurNom      String
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  fichiers      DiffusionFichier[]
+  destinataires DiffusionDestinataire[]
+
+  @@index([organizationId, createdAt])
+}
+
+model DiffusionFichier {
+  id             String    @id @default(cuid())
+  organizationId String
+  diffusionId    String
+  diffusion      Diffusion @relation(fields: [diffusionId], references: [id], onDelete: Cascade)
+  fichierId      String
+  nom            String
+  taille         Int
+  ordre          Int       @default(0)
+
+  @@index([diffusionId])
+  @@index([fichierId])
+}
+
+/// Preuve de lecture d’une personne. Le nom est copié : il reste lisible si le compte est retiré.
+model DiffusionDestinataire {
+  id             String    @id @default(cuid())
+  organizationId String
+  diffusionId    String
+  diffusion      Diffusion @relation(fields: [diffusionId], references: [id], onDelete: Cascade)
+  userId         String
+  nom            String
+  /// Fichiers déjà ouverts (identifiants de Fichier).
+  ouverts        String[]  @default([])
+  ouvertLe       DateTime?
+  confirmeLe     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([diffusionId, userId])
+  @@index([organizationId, userId])
+}

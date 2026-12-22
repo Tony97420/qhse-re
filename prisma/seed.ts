@@ -93,6 +93,7 @@ async function main() {
 /** Exemples du plan d’actions (constats) et de la veille réglementaire. Ne fait rien s’ils existent déjà. */
 async function complements(orgId: string) {
   await societesEtParc(orgId);
+  await diffusionExemple(orgId);
   if ((await prisma.constat.count({ where: { organizationId: orgId } })) > 0) return;
   const o = { organizationId: orgId };
   const an = new Date().getFullYear();
@@ -153,6 +154,42 @@ async function societesEtParc(orgId: string) {
     if (id) await prisma.echeance.create({ data: { ...o, vehiculeId: id, nature: e.nature, dateLimite: day(e.d), statut: e.statut, rdvDate: e.rdv ? day(e.rdv) : null, operateur: e.nature === "Visite technique" ? "Centre de contrôle poids lourds" : null } });
   }
   await prisma.echeance.create({ data: { ...o, vehiculeId: grue.id, nature: "VGP (vérification générale périodique)", dateLimite: day(12), statut: "À planifier", operateur: "Organisme agréé" } });
+}
+
+/** PDF d’une page, écrit à la main pour ne dépendre d’aucune bibliothèque. */
+function pdfExemple(lignes: string[]) {
+  const latin = (t: string) => t.replace(/’/g, "'").replace(/[\\()]/g, "\\$&");
+  const texte = `BT /F1 13 Tf 60 780 Td 22 TL ${lignes.map((l) => `(${latin(l)}) Tj T*`).join(" ")} ET`;
+  const objets = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${texte.length} >>\nstream\n${texte}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const debuts = objets.map((o, i) => { const d = pdf.length; pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; return d; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${debuts.map((d) => `${String(d).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Uint8Array(Buffer.from(pdf, "latin1"));
+}
+
+/** Exemple fictif de document envoyé aux salariés. */
+async function diffusionExemple(orgId: string) {
+  const o = { organizationId: orgId };
+  if ((await prisma.diffusion.count({ where: o })) > 0) return;
+  const membres = await prisma.member.findMany({ where: o, select: { userId: true, role: true, user: { select: { name: true } } } });
+  const dest = membres.filter((m) => m.role === "salarie" || m.role === "manager");
+  if (dest.length === 0) return;
+  const contenu = pdfExemple(["PROTOCOLE DE SÉCURITÉ (exemple fictif)", "Chargement et déchargement, Station Saint-Denis Centre", "", "1. Se présenter au responsable du site.", "2. Baliser la zone et caler le véhicule.", "3. Porter casque, gilet, gants et chaussures de sécurité.", "4. Ne pas fumer, ne pas téléphoner dans la zone.", "5. Signaler tout incident sans délai."]);
+  const nom = "Protocole de sécurité - exemple.pdf";
+  const f = await prisma.fichier.create({ data: { ...o, nom, typeMime: "application/pdf", taille: contenu.length, contenu } });
+  await prisma.diffusion.create({ data: {
+    ...o, titre: "Protocole de sécurité : Station Saint-Denis Centre", categorie: "Protocole de sécurité", auteurNom: "Bruno Animateur", dateLimite: day(3),
+    message: "À lire avant toute livraison sur ce site.",
+    fichiers: { create: { ...o, fichierId: f.id, nom, taille: contenu.length } },
+    destinataires: { create: dest.map((m) => ({ ...o, userId: m.userId, nom: m.user.name })) },
+  } });
 }
 
 main().finally(() => prisma.$disconnect());

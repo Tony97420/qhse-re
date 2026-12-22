@@ -3,6 +3,7 @@ import { SectionTabs } from "@/components/SectionTabs";
 import { getCtx } from "@/lib/context";
 import { rubriquesPour } from "@/lib/navigation";
 import { ROLE_LABELS, can, ownOnly } from "@/lib/permissions";
+import { nbALire } from "@/lib/diffusions";
 import { repo } from "@/lib/records";
 import { prisma } from "@/lib/db";
 
@@ -41,6 +42,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     if (r.key === "conformite") r.count = count.get("exigences") || undefined;
   }
 
+  // Documents reçus que la personne connectée n’a pas encore confirmés.
+  const aLire = await nbALire(ctx);
+  for (const r of rubriques) for (const o of r.onglets) if (o.href === "/diffusions" && aLire) Object.assign(o, { count: aLire, hot: true });
+
   // Logo du groupe (société de type « Groupe ») affiché en tête du menu.
   const groupe = await prisma.societe.findFirst({ where: { organizationId: ctx.orgId, type: "Groupe", logoId: { not: null } }, select: { nom: true, logoId: true } });
 
@@ -51,6 +56,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         salarie={ctx.role === "salarie"}
         peutDeclarer={can(ctx.role, "create", "releves")}
         voitDocuments={can(ctx.role, "read", "documents")}
+        aLire={aLire}
         userName={ctx.userName}
         roleLabel={ROLE_LABELS[ctx.role]}
         orgName={ctx.orgName}

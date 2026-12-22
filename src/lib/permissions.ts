@@ -14,12 +14,12 @@ export function asRole(r: string | null | undefined): Role {
   return (ROLES as readonly string[]).includes(r ?? "") ? (r as Role) : "salarie";
 }
 
-/** Domaines hors modules génériques : modèles de grilles et grilles remplies (relevés). */
-export type Area = ModuleKey | "grilles" | "releves";
+/** Domaines hors modules génériques : modèles de grilles, grilles remplies (relevés), documents envoyés aux salariés. */
+export type Area = ModuleKey | "grilles" | "releves" | "diffusions";
 export type Op = "read" | "create" | "update" | "delete";
 
 /** Modules que le manager peut créer et modifier (il lit tout, ne supprime rien). */
-const MANAGER_WRITE: Area[] = ["actions", "constats", "echeances", "personnes", "signalements", "evenements", "stopwork", "interventions", "sites", "vehicules", "prestataires", "releves"];
+const MANAGER_WRITE: Area[] = ["actions", "constats", "echeances", "personnes", "signalements", "evenements", "stopwork", "interventions", "sites", "vehicules", "prestataires", "releves", "diffusions"];
 
 /**
  * Le salarié déclare (signalement, incident, stop work, demande d’intervention), remplit les grilles
@@ -35,6 +35,7 @@ export function can(role: Role, op: Op, area: Area): boolean {
   // salarié
   if (area === "releves") return op === "read" || op === "create";
   if (area === "grilles") return false;
+  if (area === "diffusions") return op === "read"; // seulement celles qui lui sont adressées
   if (area === "documents") return op === "read";
   if (MODULES[area].reporterFields) return op === "read" || op === "create";
   return false;
@@ -43,7 +44,7 @@ export function can(role: Role, op: Op, area: Area): boolean {
 /** Le salarié ne voit que ce qu’il a lui-même déclaré dans les modules de déclaration. */
 export function ownOnly(role: Role, area: Area): boolean {
   if (role !== "salarie") return false;
-  if (area === "releves") return true;
+  if (area === "releves" || area === "diffusions") return true;
   if (area === "grilles" || area === "documents") return false;
   return !!MODULES[area].reporterFields;
 }

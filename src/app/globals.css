@@ -473,3 +473,39 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
   /* Laisse le bouton flottant « Déclarer » sous le dernier lien. */
   .trajet-liens { padding-bottom: 64px; }
 }
+
+/* ---------- Diffusion de documents ---------- */
+.alire { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 14px 18px 6px; margin-bottom: 24px; background: var(--medium-bg); }
+.alire h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.alire ul { list-style: none; margin: 0; padding: 0; }
+.alire li + li { border-top: 1px solid var(--line-strong); }
+.alire a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 0; text-decoration: none; }
+.alire a:hover b { text-decoration: underline; }
+.alire a > svg { flex: none; }
+.alire b, .fichiers b, .dest b { display: block; overflow-wrap: anywhere; }
+.alire .muted, .fichiers .muted, .dest li .muted { font-size: 0.875rem; font-weight: 400; }
+.retard { color: var(--critical); font-weight: 600; }
+.consigne.msg { margin: 16px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.fichiers { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.form > .fichiers { margin-top: 20px; }
+.fichiers li + li { border-top: 1px solid var(--line); }
+.fichiers li:not(:has(> a)), .fichiers a { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; text-decoration: none; }
+.fichiers a:hover { background: var(--surface); }
+.fichiers svg, .fichiers .badge, .fichiers .iconbtn { flex: none; }
+.fichiers li > span, .fichiers a > span:not(.badge) { flex: 1; }
+.fichiers .field-err { display: block; margin-top: 4px; }
+.photobtn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.confirmer { margin-top: 20px; }
+.confirmer p { margin: 8px 0 0; }
+.alert.lu { display: flex; align-items: center; gap: 10px; margin: 20px 0 0; }
+.dest { border: 0; margin: 28px 0 0; padding: 0; min-width: 0; }
+.dest legend { font-size: 1.125rem; font-weight: 700; padding: 0; margin-bottom: 10px; }
+.dest legend .muted { font-weight: 500; font-size: 0.9375rem; margin-left: 6px; }
+.dest .toolbar { margin-bottom: 4px; }
+.dest-tous { font-weight: 600; }
+.dest ul { list-style: none; margin: 0; padding: 0 14px; max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.dest li + li { border-top: 1px solid var(--line); }
+.dest li .check { min-height: 56px; padding: 6px 0; }
+.dest li.muted { padding: 16px 0; }
+.tablewrap + .more { margin-top: 16px; }
+@media (max-width: 640px) { .confirmer .btn { width: 100%; } }
