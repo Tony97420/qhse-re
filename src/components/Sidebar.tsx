@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
+import { CloudSun, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -76,6 +76,7 @@ export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userN
         {link("/", "Accueil", Gauge, path === "/")}
         {salarie ? (
           <>
+            {peutDeclarer && link("/trajet", "Itinéraire et météo", CloudSun, segs[0] === "trajet")}
             {link("/mes-declarations", "Mes déclarations", Inbox, segs[0] === "mes-declarations")}
             {voitDocuments && link("/documents", "Documents", FileText, segs[0] === "documents")}
           </>

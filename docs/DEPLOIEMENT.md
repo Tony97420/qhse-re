@@ -67,3 +67,10 @@ DATABASE_URL=… npx tsx scripts/import-referentiels.ts --entreprise "<nom de l�
 - Onglet « Flotte » → véhicules (code parc, catégorie, secteur, compteur, mise en circulation, société).
 - Onglet « A » → échéances du parc (visite technique, limiteur, chronotachygraphe, extincteurs, VGP…).
 - Relançable sans doublon. Les logos se déposent ensuite dans Ressources › Sociétés.
+
+## Itinéraire et météo
+Rien à créer : les deux services sont gratuits et sans clé.
+- Itinéraire et adresses : Géoplateforme de l’IGN (`data.geopf.fr`), calcul pour une voiture.
+- Météo : MET Norway (`api.met.no`). Le service demande que l’application s’identifie : renseigner `METEO_USER_AGENT`,
+  par exemple `qhse/1.0 contact@mondomaine.re` (par défaut sur le serveur : l’adresse du site ; à ajouter aussi dans Vercel).
+Le serveur doit pouvoir joindre ces deux adresses. Seules des coordonnées et des adresses de sites y sont envoyées.

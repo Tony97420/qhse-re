@@ -440,3 +440,36 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
 .orglogo img { max-width: 100%; max-height: 44px; object-fit: contain; }
 .reportlogo { display: flex; align-items: center; gap: 14px; margin: 4px 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-weight: 700; }
 .reportlogo img { max-height: 56px; max-width: 220px; object-fit: contain; }
+
+/* ---------- Itinéraire et météo ---------- */
+.trajet-form { margin-bottom: 32px; }
+.trajet-form .btn { margin-top: 20px; }
+.trajet-quand { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; }
+.trajet, .trajet-liens { max-width: 820px; }
+.trajet > section { margin-bottom: 32px; }
+.trajet-attente { color: var(--muted); min-height: 320px; }
+.trajet-alertes { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.trajet-alertes li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px; }
+.trajet-alertes svg { flex: none; margin-top: 2px; }
+.trajet-alertes b { display: block; }
+.trajet-etapes { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.trajet-etapes li { display: grid; grid-template-columns: 52px 26px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.trajet-etapes time { font-weight: 600; }
+.trajet-etapes .lieu b { display: block; overflow-wrap: anywhere; }
+.trajet-etapes .mesures { display: flex; gap: 4px 18px; font-size: 0.9375rem; }
+.trajet-source { font-size: 0.8125rem; color: var(--muted); margin: 10px 0 0; }
+.trajet-route { margin: 0 0 12px; }
+.trajet-route b { display: block; font-size: 1.125rem; }
+.trajet-gps { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.trajet-confirmer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 36px; }
+.trajet-liens { border-top: 1px solid var(--line); padding-top: 24px; }
+.trajet-liens ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.trajet-liens a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; }
+.trajet-liens span { display: block; color: var(--muted); font-size: 0.875rem; margin-top: -8px; }
+@media (max-width: 640px) {
+  .trajet-etapes .mesures { grid-column: 3 / -1; flex-wrap: wrap; }
+  .trajet-form .btn, .trajet-confirmer .btn { width: 100%; }
+  .trajet-gps .btn { flex: 1; }
+  /* Laisse le bouton flottant « Déclarer » sous le dernier lien. */
+  .trajet-liens { padding-bottom: 64px; }
+}

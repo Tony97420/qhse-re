@@ -1,0 +1,247 @@
+import "server-only";
+import { COMMUNES, communeDans, communeLaPlusProche } from "./communes";
+import type { Ctx } from "./context";
+import { prisma } from "./db";
+
+/**
+ * Itinéraire et météo d’un trajet, à vérifier par le chauffeur avant le départ.
+ * - Itinéraire et adresses : Géoplateforme de l’IGN (service public, sans clé). Profil voiture : il ne connaît
+ *   ni le gabarit, ni le tonnage, ni les restrictions aux matières dangereuses.
+ * - Météo : MET Norway (données ouvertes, CC BY 4.0, sans clé). Ce n’est pas la vigilance officielle.
+ * Seules des coordonnées et l’adresse du site sont envoyées, jamais l’identité du chauffeur.
+ */
+const GEOPF_URL = process.env.GEOPF_URL || "https://data.geopf.fr";
+const METEO_URL = process.env.METEO_API_URL || "https://api.met.no/weatherapi/locationforecast/2.0";
+/** MET Norway demande que l’application s’identifie, avec un site ou un e-mail de contact. */
+const METEO_USER_AGENT = process.env.METEO_USER_AGENT || "application-qhse/1.0";
+
+const HEURE = 3_600_000;
+const FUSEAU = "Indian/Reunion";
+const DECALAGE = 4 * HEURE; // La Réunion : UTC+4 toute l’année.
+
+export type Lieu = { nom: string; lat: number; lon: number; approximatif: boolean };
+export type Demande = { de: string; vers: string; jour: string; heure: string };
+
+export const heureLocale = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: FUSEAU });
+export const jourLocal = (d: Date) => d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: FUSEAU });
+
+/** Départ choisi (aujourd’hui ou demain, heure de La Réunion). Une heure déjà passée est ramenée à maintenant. */
+export function heureDepart(d: Pick<Demande, "jour" | "heure">, maintenant = new Date()) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(d.heure);
+  if (!m) return { depart: maintenant, passee: false };
+  const local = new Date(maintenant.getTime() + DECALAGE);
+  const depart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + (d.jour === "demain" ? 1 : 0), Number(m[1]), Number(m[2])) - DECALAGE);
+  // Quelques minutes de retard ne méritent pas d’avertissement.
+  return depart.getTime() < maintenant.getTime() ? { depart: maintenant, passee: maintenant.getTime() - depart.getTime() > HEURE / 4 } : { depart, passee: false };
+}
+
+/** Sites actifs de l’entreprise proposés au départ et à l’arrivée. */
+export function sitesTrajet(ctx: Ctx) {
+  return prisma.site.findMany({
+    where: { organizationId: ctx.orgId, OR: [{ statut: null }, { statut: { not: "Inactif" } }] },
+    orderBy: { nom: "asc" },
+    select: { id: true, nom: true, type: true },
+  });
+}
+
+type Geocodage = { features?: { geometry?: { coordinates?: [number, number] }; properties?: { score?: number; city?: string; citycode?: string } }[] };
+
+/** « site:<id> » ou « commune:<nom> » vers un point sur la carte. */
+export async function resoudreLieu(ctx: Ctx, valeur: string): Promise<Lieu | { erreur: string }> {
+  if (valeur.startsWith("commune:")) {
+    const c = COMMUNES.find((x) => x.nom === valeur.slice(8));
+    return c ? { ...c, approximatif: true } : { erreur: "Commune inconnue." };
+  }
+  const site = valeur.startsWith("site:")
+    ? await prisma.site.findFirst({ where: { id: valeur.slice(5), organizationId: ctx.orgId }, select: { nom: true, adresse: true } })
+    : null;
+  if (!site) return { erreur: "Ce lieu n’existe plus. Choisissez-en un autre." };
+
+  const commune = communeDans(site.adresse ?? "") ?? communeDans(site.nom);
+  if (site.adresse) {
+    try {
+      const q = commune && !communeDans(site.adresse) ? `${site.adresse}, ${commune.nom}` : site.adresse;
+      const params = new URLSearchParams({ q: q.slice(0, 200), limit: "5", lat: "-21.13", lon: "55.53" });
+      const r = await fetch(`${GEOPF_URL}/geocodage/search?${params}`, { signal: AbortSignal.timeout(6_000), next: { revalidate: 7 * 86_400 } });
+      if (r.ok) {
+        const trouve = ((await r.json()) as Geocodage).features?.find(({ properties: p, geometry: g }) => {
+          if (!g?.coordinates || !p?.citycode?.startsWith("974")) return false;
+          // Adresse vague : on n’accepte que la commune attendue, ou un résultat très sûr.
+          return commune ? communeDans(p.city ?? "")?.nom === commune.nom && (p.score ?? 0) >= 0.5 : (p.score ?? 0) >= 0.7;
+        });
+        if (trouve) return { nom: site.nom, lon: trouve.geometry!.coordinates![0], lat: trouve.geometry!.coordinates![1], approximatif: false };
+      }
+    } catch (e) {
+      console.error("Géocodage indisponible", e);
+    }
+  }
+  if (commune) return { nom: site.nom, lat: commune.lat, lon: commune.lon, approximatif: true };
+  return { erreur: `« ${site.nom} » n’a pas pu être situé. Choisissez sa commune dans la liste, ou faites compléter son adresse.` };
+}
+
+export type Itineraire = { distanceKm: number; dureeMin: number; routes: string[]; points: [number, number][] };
+type ReponseItineraire = {
+  distance?: number;
+  duration?: number;
+  geometry?: { coordinates?: [number, number][] };
+  portions?: { steps?: { distance?: number; attributes?: { name?: { cpx_numero?: string } } }[] }[];
+};
+
+export async function calculerItineraire(a: Lieu, b: Lieu): Promise<Itineraire | null> {
+  const params = new URLSearchParams({
+    resource: "bdtopo-osrm", profile: "car", optimization: "fastest",
+    start: `${a.lon.toFixed(5)},${a.lat.toFixed(5)}`, end: `${b.lon.toFixed(5)},${b.lat.toFixed(5)}`,
+    geometryFormat: "geojson", getSteps: "true", distanceUnit: "kilometer", timeUnit: "minute",
+  });
+  try {
+    const r = await fetch(`${GEOPF_URL}/navigation/itineraire?${params}`, { signal: AbortSignal.timeout(8_000), next: { revalidate: 86_400 } });
+    if (!r.ok) throw new Error(`réponse ${r.status}`);
+    const j = (await r.json()) as ReponseItineraire;
+    const points = j.geometry?.coordinates ?? [];
+    if (typeof j.distance !== "number" || typeof j.duration !== "number" || points.length < 2) throw new Error("réponse incomplète");
+    // Routes numérotées qui portent au moins 10 % du trajet, dans l’ordre de passage.
+    const parRoute = new Map<string, number>();
+    for (const s of j.portions?.flatMap((p) => p.steps ?? []) ?? []) {
+      const n = s.attributes?.name?.cpx_numero;
+      if (n) parRoute.set(n, (parRoute.get(n) ?? 0) + (s.distance ?? 0));
+    }
+    const routes = [...parRoute].filter(([, km]) => km >= j.distance! * 0.1).map(([n]) => n);
+    return { distanceKm: j.distance, dureeMin: j.duration, routes, points };
+  } catch (e) {
+    console.error("Itinéraire IGN indisponible", e);
+    return null;
+  }
+}
+
+type Details = Record<string, number | undefined>;
+type Periode = { summary?: { symbol_code?: string }; details?: Details };
+type Pas = { time: string; data: { instant: { details: Details }; next_1_hours?: Periode; next_6_hours?: Periode } };
+type Prevision = { majLe: Date; pas: Pas[] };
+
+// Cache en mémoire, et non celui de Next : ce dernier peut resservir une prévision périmée, ce qui serait trompeur ici.
+const cacheMeteo = new Map<string, { expire: number; p: Prevision }>();
+
+async function prevision(lat: number, lon: number): Promise<Prevision> {
+  // Deux décimales (environ 1 km) suffisent au modèle et regroupent les demandes voisines.
+  const cle = `lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`;
+  const vu = cacheMeteo.get(cle);
+  if (vu && vu.expire > Date.now()) return vu.p;
+  const r = await fetch(`${METEO_URL}/compact?${cle}`, { headers: { "User-Agent": METEO_USER_AGENT }, signal: AbortSignal.timeout(8_000), cache: "no-store" });
+  if (!r.ok) throw new Error(`réponse ${r.status}`);
+  const j = (await r.json()) as { properties?: { meta?: { updated_at?: string }; timeseries?: Pas[] } };
+  const pas = j.properties?.timeseries;
+  if (!pas?.length) throw new Error("réponse incomplète");
+  const p = { majLe: new Date(j.properties?.meta?.updated_at ?? Date.now()), pas };
+  const expire = Date.parse(r.headers.get("expires") ?? "");
+  if (cacheMeteo.size > 500) cacheMeteo.clear();
+  // Entre 10 minutes et 2 heures, selon ce qu’annonce le service.
+  cacheMeteo.set(cle, { p, expire: Math.min(Math.max(expire || 0, Date.now() + HEURE / 6), Date.now() + 2 * HEURE) });
+  return p;
+}
+
+export type Ciel = "orage" | "pluie" | "brume" | "soleil" | "eclaircies" | "nuages";
+
+function lireSymbole(code: string): { ciel: Ciel; texte: string } {
+  if (code.includes("thunder")) return { ciel: "orage", texte: "Orage" };
+  if (/rain|sleet|snow/.test(code)) {
+    const averses = code.includes("showers");
+    if (code.startsWith("heavy")) return { ciel: "pluie", texte: averses ? "Fortes averses" : "Forte pluie" };
+    if (code.startsWith("light")) return { ciel: "pluie", texte: averses ? "Averses faibles" : "Pluie faible" };
+    return { ciel: "pluie", texte: averses ? "Averses" : "Pluie" };
+  }
+  if (code.startsWith("fog")) return { ciel: "brume", texte: "Brouillard" };
+  if (code.startsWith("clearsky")) return { ciel: "soleil", texte: "Ciel dégagé" };
+  if (code.startsWith("fair")) return { ciel: "eclaircies", texte: "Peu nuageux" };
+  if (code.startsWith("partlycloudy")) return { ciel: "eclaircies", texte: "Éclaircies" };
+  return { ciel: "nuages", texte: "Couvert" };
+}
+
+export type Etape = {
+  lieu: string;
+  a: Date;
+  meteo: { ciel: Ciel; texte: string; temperature: number | null; pluieMm: number; surHeures: 1 | 6; ventKmh: number } | null;
+};
+
+async function meteoEtape(lieu: string, lat: number, lon: number, a: Date): Promise<{ etape: Etape; majLe?: Date }> {
+  try {
+    const p = await prevision(lat, lon);
+    const passes = p.pas.filter((x) => Date.parse(x.time) <= a.getTime());
+    const x = passes.at(-1) ?? p.pas[0];
+    const periode = x.data.next_1_hours ?? x.data.next_6_hours;
+    // Prévision trop ancienne ou trop courte pour couvrir l’heure de passage.
+    if (!periode || Math.abs(Date.parse(x.time) - a.getTime()) > 6 * HEURE) return { etape: { lieu, a, meteo: null } };
+    const d = x.data.instant.details;
+    return {
+      majLe: p.majLe,
+      etape: {
+        lieu, a,
+        meteo: {
+          ...lireSymbole(periode.summary?.symbol_code ?? ""),
+          temperature: d.air_temperature ?? null,
+          pluieMm: periode.details?.precipitation_amount ?? 0,
+          surHeures: x.data.next_1_hours ? 1 : 6,
+          ventKmh: Math.round((d.wind_speed ?? 0) * 3.6),
+        },
+      },
+    };
+  } catch (e) {
+    console.error("Météo indisponible", e);
+    return { etape: { lieu, a, meteo: null } };
+  }
+}
+
+export type Alerte = { ton: "critical" | "high"; titre: string; conseil: string };
+
+/** Points d’attention tirés de la prévision. Seuils indicatifs, propres à l’application. */
+export function alertesDe(etapes: Etape[]): Alerte[] {
+  const out: Alerte[] = [];
+  const ou = (f: (m: NonNullable<Etape["meteo"]>) => boolean) => [...new Set(etapes.filter((e) => e.meteo && f(e.meteo)).map((e) => e.lieu))].join(", ");
+  const debit = (m: NonNullable<Etape["meteo"]>) => m.pluieMm / m.surHeures;
+  const orage = ou((m) => m.ciel === "orage");
+  if (orage) out.push({ ton: "critical", titre: `Orage prévu : ${orage}`, conseil: "Pas de dépotage pendant l’orage. Appliquez la consigne du site." });
+  const forte = ou((m) => debit(m) >= 7.5);
+  if (forte) out.push({ ton: "critical", titre: `Forte pluie : ${forte}`, conseil: "Réduisez l’allure et ne franchissez jamais un radier submergé." });
+  const pluie = ou((m) => debit(m) >= 2 && debit(m) < 7.5);
+  if (pluie) out.push({ ton: "high", titre: `Pluie : ${pluie}`, conseil: "Chaussée glissante : augmentez les distances de sécurité." });
+  const vent = ou((m) => m.ventKmh >= 40);
+  if (vent) out.push({ ton: "high", titre: `Vent soutenu : ${vent}`, conseil: "Les rafales seront plus fortes. Attention avec une citerne vide." });
+  const brume = ou((m) => m.ciel === "brume");
+  if (brume) out.push({ ton: "high", titre: `Brouillard : ${brume}`, conseil: "Allumez les feux et adaptez l’allure à la visibilité." });
+  return out;
+}
+
+export type Trajet = {
+  de: Lieu; vers: Lieu; depart: Date; passee: boolean;
+  itineraire: Itineraire | null; etapes: Etape[]; alertes: Alerte[]; meteoComplete: boolean; majLe: Date | null;
+};
+
+export async function preparerTrajet(ctx: Ctx, d: Demande): Promise<Trajet | { erreur: string }> {
+  if (d.de === d.vers) return { erreur: "Le départ et l’arrivée sont identiques. Choisissez une autre destination." };
+  const [de, vers] = await Promise.all([resoudreLieu(ctx, d.de), resoudreLieu(ctx, d.vers)]);
+  if ("erreur" in de) return de;
+  if ("erreur" in vers) return vers;
+  const { depart, passee } = heureDepart(d);
+  const itineraire = await calculerItineraire(de, vers);
+
+  // Départ, deux points de passage et arrivée. Sans itinéraire : les deux extrémités, à l’heure du départ.
+  const jalons: { lieu: string; lat: number; lon: number; a: Date }[] = [{ lieu: de.nom, lat: de.lat, lon: de.lon, a: depart }];
+  if (itineraire) {
+    const n = itineraire.points.length - 1;
+    for (const part of [1 / 3, 2 / 3]) {
+      const [lon, lat] = itineraire.points[Math.round(n * part)];
+      const nom = communeLaPlusProche(lat, lon).nom;
+      if (!jalons.some((j) => j.lieu === nom)) jalons.push({ lieu: nom, lat, lon, a: new Date(depart.getTime() + itineraire.dureeMin * 60_000 * part) });
+    }
+  }
+  jalons.push({ lieu: vers.nom, lat: vers.lat, lon: vers.lon, a: new Date(depart.getTime() + (itineraire?.dureeMin ?? 0) * 60_000) });
+
+  const res = await Promise.all(jalons.map((j) => meteoEtape(j.lieu, j.lat, j.lon, j.a)));
+  const etapes = res.map((r) => r.etape);
+  const majs = res.flatMap((r) => (r.majLe ? [r.majLe.getTime()] : []));
+  return {
+    de, vers, depart, passee, itineraire, etapes,
+    alertes: alertesDe(etapes),
+    meteoComplete: etapes.every((e) => e.meteo),
+    majLe: majs.length ? new Date(Math.min(...majs)) : null,
+  };
+}
