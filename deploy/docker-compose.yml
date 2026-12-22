@@ -29,6 +29,8 @@ services:
       LEGIFRANCE_CLIENT_ID: ${LEGIFRANCE_CLIENT_ID:-}
       LEGIFRANCE_CLIENT_SECRET: ${LEGIFRANCE_CLIENT_SECRET:-}
       CRON_SECRET: ${CRON_SECRET:-}
+      # Identifie l’application auprès du service météo (site ou e-mail de contact).
+      METEO_USER_AGENT: ${METEO_USER_AGENT:-application-qhse/1.0 https://${DOMAIN}}
 
   # Tâche hebdomadaire de veille réglementaire (lundi 7 h à La Réunion = 3 h UTC).
   # Sans identifiants Légifrance, l’appel est simplement sans effet.

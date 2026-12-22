@@ -10,5 +10,15 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome" } },
     { name: "mobile", use: { ...devices["Pixel 7"], channel: "chrome" } },
   ],
-  webServer: { command: "npm run start", url: "http://localhost:3000", reuseExistingServer: true, timeout: 180_000 },
+  webServer: [
+    // Faux services météo et itinéraire : les tests ne dépendent pas d’Internet.
+    { command: "node e2e/faux-services.mjs", url: "http://localhost:3999/", reuseExistingServer: true },
+    {
+      command: "npm run start",
+      url: "http://localhost:3000",
+      reuseExistingServer: true,
+      timeout: 180_000,
+      env: { GEOPF_URL: "http://localhost:3999", METEO_API_URL: "http://localhost:3999/meteo" },
+    },
+  ],
 });

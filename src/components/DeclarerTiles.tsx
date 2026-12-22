@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ClipboardCheck, Hammer, OctagonX, Siren } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, CloudSun, Hammer, OctagonX, Siren } from "lucide-react";
 import { can, type Role } from "@/lib/permissions";
 
 /** Les gestes du terrain, du plus urgent au plus courant. */
@@ -10,6 +10,7 @@ export function DeclarerTiles({ role, className = "terrain" }: { role: Role; cla
     { href: "/evenements/nouveau", label: "Fiche d’incident", sub: "Accident, presqu’accident, déversement", Icon: Siren, tone: "", ok: can(role, "create", "evenements") },
     { href: "/signalements/nouveau", label: "Situation dangereuse", sub: "Une photo, un lieu", Icon: AlertTriangle, tone: "", ok: can(role, "create", "signalements") },
     { href: "/interventions/nouveau", label: "Demande d’intervention", sub: "Problème technique", Icon: Hammer, tone: "", ok: can(role, "create", "interventions") },
+    { href: "/trajet", label: "Itinéraire et météo", sub: "À vérifier avant de partir", Icon: CloudSun, tone: "", ok: can(role, "create", "releves") },
   ].filter((t) => t.ok);
   return (
     <nav className={className} aria-label="Actions terrain">

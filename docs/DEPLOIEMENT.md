@@ -79,3 +79,10 @@ docker compose --profile outils run --rm outils npx tsx scripts/import-referenti
   --entreprise "<nom>" --annuaire /import/annuaire.xlsx --parc /import/parc.xlsm --essai
 # puis la même commande sans --essai ; idem pour scripts/import-plan-actions.ts
 ```
+
+## Itinéraire et météo
+Rien à créer : les deux services sont gratuits et sans clé.
+- Itinéraire et adresses : Géoplateforme de l’IGN (`data.geopf.fr`), calcul pour une voiture.
+- Météo : MET Norway (`api.met.no`). Le service demande que l’application s’identifie : renseigner `METEO_USER_AGENT`,
+  par exemple `qhse/1.0 contact@mondomaine.re` (par défaut sur le serveur : l’adresse du site ; à ajouter aussi dans Vercel).
+Le serveur doit pouvoir joindre ces deux adresses. Seules des coordonnées et des adresses de sites y sont envoyées.
