@@ -5,14 +5,15 @@ import { DueDate } from "@/components/Cell";
 import { DeclarerTiles } from "@/components/DeclarerTiles";
 import { getCtx } from "@/lib/context";
 import { dashboardData } from "@/lib/dashboard";
-import { can } from "@/lib/permissions";
+import { ALire } from "@/components/diffusions/ALire";
+import { listeALire } from "@/lib/diffusions";
 import { SignalementFeed } from "@/components/SignalementFeed";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
 
 export default async function Dashboard() {
   const ctx = await getCtx();
-  const d = await dashboardData(ctx);
+  const [d, aLire] = await Promise.all([dashboardData(ctx), listeALire(ctx)]);
   const full = ctx.role !== "salarie";
   const max = Math.max(1, ...d.byOrigin.map(([, n]) => n));
   const maxEv = Math.max(1, ...d.eventsByType.map(([, n]) => n));
@@ -61,6 +62,8 @@ export default async function Dashboard() {
           </ul>
         </section>
       )}
+
+      <ALire items={aLire} />
 
       {tiles}
 

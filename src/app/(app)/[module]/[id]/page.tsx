@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Send } from "lucide-react";
 import { RecordForm, type Initial } from "@/components/RecordForm";
 import { Badge, DueDate } from "@/components/Cell";
 import { getCtx } from "@/lib/context";
@@ -136,6 +136,11 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
         aside={
           <>
             {aside}
+            {module === "documents" && row?.statut === "Diffusé" && row.fichierId && can(ctx.role, "create", "diffusions") ? (
+              <p style={{ marginTop: 24 }}>
+                <Link className="btn btn-ghost" href={`/diffusions/nouveau?document=${row.id}`}><Send size={18} /> Envoyer aux salariés</Link>
+              </p>
+            ) : null}
             {module === "vehicules" && row && (
               <section style={{ marginTop: 32 }}>
                 <h2>Échéances</h2>

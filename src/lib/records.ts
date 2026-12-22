@@ -47,14 +47,14 @@ export function parseDate(v: string) {
 const MAX_PHOTO = 8 * 1024 * 1024;
 const MAX_FILE = 25 * 1024 * 1024;
 
-async function storeFile(ctx: Ctx, file: File, max: number, imagesOnly: boolean) {
+export async function storeFile(ctx: Ctx, file: File, max: number, imagesOnly: boolean) {
   if (file.size > max) throw new Error(`Fichier trop lourd (maximum ${Math.round(max / 1024 / 1024)} Mo).`);
   if (imagesOnly && !file.type.startsWith("image/")) throw new Error("La photo doit être une image.");
   const f = await prisma.fichier.create({
     data: {
       organizationId: ctx.orgId,
       nom: file.name.slice(0, 200),
-      typeMime: file.type || "application/octet-stream",
+      typeMime: /\.pdf$/i.test(file.name) ? "application/pdf" : file.type || "application/octet-stream",
       taille: file.size,
       contenu: new Uint8Array(await file.arrayBuffer()),
       createdById: ctx.userId,

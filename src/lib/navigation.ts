@@ -24,7 +24,7 @@ export const RUBRIQUES: Record<RubriqueKey, { label: string; entrees: Entree[] }
   },
   conformite: {
     label: "Conformité",
-    entrees: [m("risques", "DUER"), m("exigences", "Veille"), m("documents", "Documents"), m("prevention", "Plans de prévention"), m("expositions", "Expositions")],
+    entrees: [m("risques", "DUER"), m("exigences", "Veille"), m("documents", "Documents"), { href: "/diffusions", label: "Diffusion", area: "diffusions" }, m("prevention", "Plans de prévention"), m("expositions", "Expositions")],
   },
   ressources: {
     label: "Ressources",

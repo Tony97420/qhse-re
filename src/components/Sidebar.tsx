@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { CloudSun, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
+import { BookOpenCheck, CloudSun, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -13,6 +13,8 @@ type Props = {
   salarie: boolean;
   peutDeclarer: boolean;
   voitDocuments: boolean;
+  /** Documents reçus, pas encore confirmés. */
+  aLire: number;
   userName: string;
   roleLabel: string;
   orgName: string;
@@ -21,7 +23,7 @@ type Props = {
 
 const ICONES: Record<RubriqueKey, typeof Gauge> = { suivre: ListChecks, conformite: Scale, ressources: Truck, reglages: Settings };
 
-export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userName, roleLabel, orgName, logo }: Props) {
+export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, aLire, userName, roleLabel, orgName, logo }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const courante = rubriqueDe(rubriques, path);
@@ -78,7 +80,8 @@ export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, userN
           <>
             {peutDeclarer && link("/trajet", "Itinéraire et météo", CloudSun, segs[0] === "trajet")}
             {link("/mes-declarations", "Mes déclarations", Inbox, segs[0] === "mes-declarations")}
-            {voitDocuments && link("/documents", "Documents", FileText, segs[0] === "documents")}
+            {link("/diffusions", "Documents à lire", BookOpenCheck, segs[0] === "diffusions", aLire, true)}
+            {voitDocuments && link("/documents", "Documents qualité", FileText, segs[0] === "documents")}
           </>
         ) : (
           rubriques.filter((r) => r.key !== "reglages").map(rub)
