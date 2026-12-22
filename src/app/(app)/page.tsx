@@ -4,17 +4,20 @@ import { OctagonX } from "lucide-react";
 import { DueDate } from "@/components/Cell";
 import { DeclarerTiles } from "@/components/DeclarerTiles";
 import { getCtx } from "@/lib/context";
+import { accesTerrain } from "@/lib/permissions";
 import { dashboardData } from "@/lib/dashboard";
 import { ALire } from "@/components/diffusions/ALire";
 import { listeALire } from "@/lib/diffusions";
+import { MesTournees } from "@/components/planning/MesTournees";
+import { jourPlanning, mesTournees } from "@/lib/planning";
 import { SignalementFeed } from "@/components/SignalementFeed";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
 
 export default async function Dashboard() {
   const ctx = await getCtx();
-  const [d, aLire] = await Promise.all([dashboardData(ctx), listeALire(ctx)]);
-  const full = ctx.role !== "salarie";
+  const [d, aLire, tournees] = await Promise.all([dashboardData(ctx), listeALire(ctx), mesTournees(ctx, jourPlanning(), jourPlanning(1))]);
+  const full = !accesTerrain(ctx.role);
   const max = Math.max(1, ...d.byOrigin.map(([, n]) => n));
   const maxEv = Math.max(1, ...d.eventsByType.map(([, n]) => n));
   const heading = !full
@@ -62,6 +65,8 @@ export default async function Dashboard() {
           </ul>
         </section>
       )}
+
+      <MesTournees tournees={tournees} titre="Mes tournées" />
 
       <ALire items={aLire} />
 

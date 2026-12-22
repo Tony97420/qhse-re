@@ -2,7 +2,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { SectionTabs } from "@/components/SectionTabs";
 import { getCtx } from "@/lib/context";
 import { rubriquesPour } from "@/lib/navigation";
-import { ROLE_LABELS, can, ownOnly } from "@/lib/permissions";
+import { accesTerrain, ROLE_LABELS, can, ownOnly } from "@/lib/permissions";
 import { nbALire } from "@/lib/diffusions";
 import { repo } from "@/lib/records";
 import { prisma } from "@/lib/db";
@@ -53,7 +53,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <div className="shell">
       <Sidebar
         rubriques={rubriques}
-        salarie={ctx.role === "salarie"}
+        salarie={accesTerrain(ctx.role)}
+        gerePlanning={can(ctx.role, "update", "planning")}
         peutDeclarer={can(ctx.role, "create", "releves")}
         voitDocuments={can(ctx.role, "read", "documents")}
         aLire={aLire}

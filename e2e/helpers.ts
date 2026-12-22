@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 export const PASSWORD = "demo-qhse-2026";
-export const ROLES = ["admin", "animateur", "manager", "salarie"] as const;
+export const ROLES = ["admin", "animateur", "manager", "logisticien", "salarie"] as const;
 export type Who = (typeof ROLES)[number];
 export const statePath = (who: Who) => `e2e/.auth/${who}.json`;
 

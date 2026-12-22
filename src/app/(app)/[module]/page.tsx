@@ -6,7 +6,7 @@ import { Cell } from "@/components/Cell";
 import { RiskMatrix } from "@/components/RiskMatrix";
 import { getCtx } from "@/lib/context";
 import { MODULES, columnLabel, isModuleKey, riskScore } from "@/lib/modules";
-import { can, ownOnly } from "@/lib/permissions";
+import { accesTerrain, can, ownOnly } from "@/lib/permissions";
 import { listRecords, refsFor } from "@/lib/records";
 
 export async function generateMetadata({ params }: PageProps<"/[module]">): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
 
   // Le salarié ne voit que les documents diffusés et ses propres signalements.
   const where: Record<string, unknown> = {};
-  if (ctx.role === "salarie" && module === "documents") where.statut = "Diffusé";
+  if (accesTerrain(ctx.role) && module === "documents") where.statut = "Diffusé";
   if (ownOnly(ctx.role, module)) where.createdById = ctx.userId;
 
   const all = await listRecords(ctx, module, where);
@@ -61,7 +61,7 @@ export default async function ListPage({ params, searchParams }: PageProps<"/[mo
         )}
       </div>
 
-      {sp.ok && ctx.role === "salarie" && def.reporterThanks && <div className="alert success" role="status">{def.reporterThanks}</div>}
+      {sp.ok && accesTerrain(ctx.role) && def.reporterThanks && <div className="alert success" role="status">{def.reporterThanks}</div>}
 
       {module === "risques" && all.length > 0 && (
         <section style={{ marginBottom: 28 }} aria-label="Matrice des risques">

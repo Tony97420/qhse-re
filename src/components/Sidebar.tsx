@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpenCheck, CloudSun, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
+import { BookOpenCheck, CalendarDays, CloudSun, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -11,6 +11,8 @@ import { authClient } from "@/lib/auth-client";
 type Props = {
   rubriques: Rubrique[];
   salarie: boolean;
+  /** Le logisticien gère le planning ; le salarié n’y voit que ses tournées. */
+  gerePlanning: boolean;
   peutDeclarer: boolean;
   voitDocuments: boolean;
   /** Documents reçus, pas encore confirmés. */
@@ -23,7 +25,7 @@ type Props = {
 
 const ICONES: Record<RubriqueKey, typeof Gauge> = { suivre: ListChecks, conformite: Scale, ressources: Truck, reglages: Settings };
 
-export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, aLire, userName, roleLabel, orgName, logo }: Props) {
+export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDocuments, aLire, userName, roleLabel, orgName, logo }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const courante = rubriqueDe(rubriques, path);
@@ -78,6 +80,7 @@ export function Sidebar({ rubriques, salarie, peutDeclarer, voitDocuments, aLire
         {link("/", "Accueil", Gauge, path === "/")}
         {salarie ? (
           <>
+            {link("/planning", gerePlanning ? "Planning" : "Mon planning", CalendarDays, segs[0] === "planning")}
             {peutDeclarer && link("/trajet", "Itinéraire et météo", CloudSun, segs[0] === "trajet")}
             {link("/mes-declarations", "Mes déclarations", Inbox, segs[0] === "mes-declarations")}
             {link("/diffusions", "Documents à lire", BookOpenCheck, segs[0] === "diffusions", aLire, true)}

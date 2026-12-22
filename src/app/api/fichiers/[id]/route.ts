@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fichierAutorise, noterOuverture } from "@/lib/diffusions";
-import { asRole } from "@/lib/permissions";
+import { accesTerrain, asRole } from "@/lib/permissions";
 
 // Sert un fichier uniquement aux membres de l’entreprise propriétaire.
 // « ?diffusion=… » : ouverture depuis un document reçu, gardée comme preuve de lecture.
@@ -14,7 +14,7 @@ export async function GET(req: Request, { params }: RouteContext<"/api/fichiers/
   if (!file) return new Response("Introuvable", { status: 404 });
   const member = await prisma.member.findFirst({ where: { userId: session.user.id, organizationId: file.organizationId } });
   if (!member) return new Response("Introuvable", { status: 404 });
-  if (asRole(member.role) === "salarie" && !(await fichierAutorise(file.organizationId, session.user.id, id))) return new Response("Introuvable", { status: 404 });
+  if (accesTerrain(asRole(member.role)) && !(await fichierAutorise(file.organizationId, session.user.id, id))) return new Response("Introuvable", { status: 404 });
 
   const diffusion = new URL(req.url).searchParams.get("diffusion");
   if (diffusion) await noterOuverture(file.organizationId, session.user.id, diffusion, id);

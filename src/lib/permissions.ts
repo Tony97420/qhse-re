@@ -1,12 +1,13 @@
 import { MODULES, type ModuleKey } from "./modules";
 
-export const ROLES = ["admin", "animateur", "manager", "salarie"] as const;
+export const ROLES = ["admin", "animateur", "manager", "logisticien", "salarie"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "Administrateur",
   animateur: "Animateur QHSE",
   manager: "Manager",
+  logisticien: "Logisticien",
   salarie: "Salarié",
 };
 
@@ -14,8 +15,13 @@ export function asRole(r: string | null | undefined): Role {
   return (ROLES as readonly string[]).includes(r ?? "") ? (r as Role) : "salarie";
 }
 
-/** Domaines hors modules génériques : modèles de grilles, grilles remplies (relevés), documents envoyés aux salariés. */
-export type Area = ModuleKey | "grilles" | "releves" | "diffusions";
+/** Accès de terrain : menu simple, uniquement ses propres déclarations. Le logisticien y ajoute le planning. */
+export function accesTerrain(role: Role) {
+  return role === "salarie" || role === "logisticien";
+}
+
+/** Domaines hors modules génériques : modèles de grilles, grilles remplies (relevés), documents envoyés aux salariés, planning des tournées. */
+export type Area = ModuleKey | "grilles" | "releves" | "diffusions" | "planning";
 export type Op = "read" | "create" | "update" | "delete";
 
 /** Modules que le manager peut créer et modifier (il lit tout, ne supprime rien). */
@@ -27,12 +33,13 @@ const MANAGER_WRITE: Area[] = ["actions", "constats", "echeances", "personnes", 
  */
 export function can(role: Role, op: Op, area: Area): boolean {
   if (role === "admin" || role === "animateur") return true;
+  if (area === "planning") return role !== "salarie" || op === "read"; // le salarié ne lit que ses propres tournées
   if (role === "manager") {
     if (op === "read") return true;
     if (op === "delete") return false;
     return MANAGER_WRITE.includes(area);
   }
-  // salarié
+  // salarié et logisticien
   if (area === "releves") return op === "read" || op === "create";
   if (area === "grilles") return false;
   if (area === "diffusions") return op === "read"; // seulement celles qui lui sont adressées
@@ -43,7 +50,8 @@ export function can(role: Role, op: Op, area: Area): boolean {
 
 /** Le salarié ne voit que ce qu’il a lui-même déclaré dans les modules de déclaration. */
 export function ownOnly(role: Role, area: Area): boolean {
-  if (role !== "salarie") return false;
+  if (area === "planning") return role === "salarie";
+  if (!accesTerrain(role)) return false;
   if (area === "releves" || area === "diffusions") return true;
   if (area === "grilles" || area === "documents") return false;
   return !!MODULES[area].reporterFields;

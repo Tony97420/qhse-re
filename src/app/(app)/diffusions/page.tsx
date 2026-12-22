@@ -7,7 +7,7 @@ import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { RETIREE, dateHeure, enRetard, listeALire, listeLus } from "@/lib/diffusions";
 import { frDate } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { accesTerrain, can } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: "Diffusion de documents" };
 
@@ -15,7 +15,7 @@ export default async function DiffusionsPage({ searchParams }: PageProps<"/diffu
   const ctx = await getCtx();
   const aLire = await listeALire(ctx);
 
-  if (ctx.role === "salarie") {
+  if (accesTerrain(ctx.role)) {
     const lus = await listeLus(ctx);
     return (
       <>

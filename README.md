@@ -12,7 +12,10 @@ accidents et incidents, plans de prévention, suivi des expositions, plan d’ac
 qualité (codification et versions), équipements et maintenance, stock, écran d’affichage,
 utilisateurs et rôles, journal d’activité.
 
-**Rôles** : administrateur, animateur QHSE, manager, salarié (le salarié signale et consulte les
+**Planning** : le logisticien importe le planning Excel du jour ou saisit les lignes ; chaque salarié voit ses propres
+tournées dès l’accueil. Le fichier est lu dans le navigateur : congés et arrêts de travail ne sont ni affichés ni envoyés.
+
+**Rôles** : administrateur, animateur QHSE, manager, logisticien (accès du salarié, plus le planning), salarié (le salarié signale et consulte les
 documents diffusés).
 
 ## Technique
