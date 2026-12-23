@@ -115,7 +115,7 @@ export default async function PetrolePage() {
                 {releves.map((r) => (
                   <tr key={r.id}>
                     <td data-label="Date"><Link className="rowlink" href={`/controles/${r.id}`}>{frDate(r.date)}</Link></td>
-                    <td data-label="Fiche" className="clip">{r.code ? `${r.code} · ` : ""}{r.titre}</td>
+                    <td data-label="Fiche">{r.code ? `${r.code} · ` : ""}{r.titre}</td>
                     <td data-label="Véhicule et chauffeur">{[parId.get(r.tracteurId ?? "")?.immatriculation, parId.get(r.citerneId ?? "")?.immatriculation, r.evalue].filter(Boolean).join(" + ")}</td>
                     <td data-label="Par">{r.auteurNom}</td>
                     <td data-label="Écarts">{r.nbEcarts > 0 ? <span className="badge t-critical">{r.nbEcarts}</span> : <span className="muted">0</span>}</td>
