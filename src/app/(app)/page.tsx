@@ -8,6 +8,10 @@ import { accesTerrain } from "@/lib/permissions";
 import { dashboardData } from "@/lib/dashboard";
 import { ALire } from "@/components/diffusions/ALire";
 import { listeALire } from "@/lib/diffusions";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { AlertesDepart } from "@/components/depart/AlertesDepart";
+import { CarteDepart } from "@/components/depart/CarteDepart";
+import { alertesDepart, mesDeparts, voitDeparts } from "@/lib/depart";
 import { MesTournees } from "@/components/planning/MesTournees";
 import { jourPlanning, mesTournees } from "@/lib/planning";
 import { SignalementFeed } from "@/components/SignalementFeed";
@@ -16,7 +20,7 @@ export const metadata: Metadata = { title: "Tableau de bord" };
 
 export default async function Dashboard() {
   const ctx = await getCtx();
-  const [d, aLire, tournees] = await Promise.all([dashboardData(ctx), listeALire(ctx), mesTournees(ctx, jourPlanning(), jourPlanning(1))]);
+  const [d, aLire, tournees, departs, alertes] = await Promise.all([dashboardData(ctx), listeALire(ctx), mesTournees(ctx, jourPlanning(), jourPlanning(1)), mesDeparts(ctx), alertesDepart(ctx)]);
   const full = !accesTerrain(ctx.role);
   const max = Math.max(1, ...d.byOrigin.map(([, n]) => n));
   const maxEv = Math.max(1, ...d.eventsByType.map(([, n]) => n));
@@ -65,6 +69,10 @@ export default async function Dashboard() {
           </ul>
         </section>
       )}
+
+      {voitDeparts(ctx) && <AutoRefresh seconds={60} />}
+      <AlertesDepart alertes={alertes} />
+      <CarteDepart departs={departs} />
 
       <MesTournees tournees={tournees} titre="Mes tournées" />
 

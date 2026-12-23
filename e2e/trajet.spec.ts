@@ -13,7 +13,8 @@ async function verifier(page: Page, destination: string) {
 test("le chauffeur vérifie son itinéraire et la météo, puis le confirme", async ({ page }) => {
   await login(page, "salarie");
   await openNav(page);
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Itinéraire et météo" }).click();
+  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Avant le départ" }).click();
+  await page.getByRole("link", { name: "Vérifier un autre trajet" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Itinéraire et météo");
   await expect(page.getByLabel("Départ", { exact: true }).locator("option:checked")).toHaveText("Dépôt du Port");
 

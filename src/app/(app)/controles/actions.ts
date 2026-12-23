@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCtx } from "@/lib/context";
+import { prevenirDefaut } from "@/lib/depart-email";
 import { can } from "@/lib/permissions";
 import { log } from "@/lib/records";
 import { bilan, erreurItem, sectionsVisibles, REPONSES, type Reponses } from "@/lib/grilles";
@@ -55,7 +57,7 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   const s = g.structure;
 
   // Tout ce qui est référencé doit appartenir à l’entreprise.
-  const ids = [p.tracteurId, p.citerneId].filter((x): x is string => !!x);
+  const ids = [...new Set([p.tracteurId, p.citerneId].filter((x): x is string => !!x))]; // un porteur est les deux à la fois
   const vehicules = ids.length ? await prisma.vehicule.findMany({ where: { id: { in: ids }, organizationId: ctx.orgId } }) : [];
   if (vehicules.length !== ids.length) return { error: "Véhicule introuvable." };
   if (p.siteId && !(await prisma.site.findFirst({ where: { id: p.siteId, organizationId: ctx.orgId } }))) return { error: "Site introuvable." };
@@ -94,7 +96,7 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   const b = bilan(s, sections, reps, elims);
   const now = new Date();
   const date = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-  const objet = [vehicules.find((v) => v.id === p.tracteurId)?.immatriculation, vehicules.find((v) => v.id === p.citerneId)?.immatriculation, p.evalue].filter(Boolean).join(" + ");
+  const objet = [...new Set([vehicules.find((v) => v.id === p.tracteurId)?.immatriculation, vehicules.find((v) => v.id === p.citerneId)?.immatriculation, p.evalue])].filter(Boolean).join(" + ");
 
   const releve = await prisma.releve.create({
     data: {
@@ -166,8 +168,11 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
     });
   }
 
+  if (b.ecarts.length) after(() => prevenirDefaut(ctx, releve.id));
   revalidatePath("/", "layout");
-  redirect(`/controles/${releve.id}?ok=1`);
+  // Contrôle fait depuis « Avant le départ » : retour à l’étape suivante.
+  const depart = String(fd.get("depart") ?? "").slice(0, 200);
+  redirect(depart ? `/depart?${new URLSearchParams({ d: depart, ok: "controle" })}` : `/controles/${releve.id}?ok=1`);
 }
 
 export async function supprimerReleve(id: string) {

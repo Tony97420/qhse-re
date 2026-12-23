@@ -88,7 +88,7 @@ test("stop work en deux gestes, alerte immédiate sur le tableau de bord du mana
   const ctx2 = await browser.newContext({ ...test.info().project.use });
   const p2 = await ctx2.newPage();
   await login(p2, "manager");
-  const alerte = p2.locator(".stopalert");
+  const alerte = p2.locator(".stopalert", { hasText: "de travail en cours" });
   await expect(alerte).toContainText(lieu);
   await shot(p2, "tableau-de-bord-stopwork");
   // Le manager autorise la reprise.
@@ -98,7 +98,7 @@ test("stop work en deux gestes, alerte immédiate sur le tableau de bord du mana
   await p2.getByRole("button", { name: "Enregistrer" }).click();
   await expect(p2.getByRole("status")).toContainText("Enregistré");
   await p2.goto("/");
-  await expect(p2.locator(".stopalert")).not.toContainText(lieu);
+  await expect(alerte).not.toContainText(lieu);
   await ctx2.close();
 });
 

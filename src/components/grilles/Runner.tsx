@@ -17,6 +17,8 @@ type Props = {
   vehicules: Vehicule[];
   sites: Site[];
   initial: { tracteurId?: string; citerneId?: string; siteId?: string };
+  /** Contrôle ouvert depuis « Avant le départ » : brouillon propre à ce jour et à ce véhicule, puis retour au départ. */
+  depart?: { cle: string; jour: string };
 };
 
 type Draft = {
@@ -49,9 +51,9 @@ async function reduire(file: File): Promise<File> {
   return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
 }
 
-export function Runner({ grille, vehicules, sites, initial }: Props) {
+export function Runner({ grille, vehicules, sites, initial, depart }: Props) {
   const s = grille.structure;
-  const key = `qhse-releve-${grille.id}-v${grille.version}`;
+  const key = `qhse-releve-${grille.id}-v${grille.version}${depart ? `-${depart.jour}-${depart.cle}` : ""}`;
   const vide: Draft = {
     v: 1, tracteurId: initial.tracteurId ?? "", citerneId: initial.citerneId ?? "", siteId: initial.siteId ?? "",
     evalue: "", entete: {}, reponses: {}, eliminatoires: [], commentaire: "", lu: !s.consigne,
@@ -139,6 +141,7 @@ export function Runner({ grille, vehicules, sites, initial }: Props) {
         signature: signature ?? undefined,
       }),
     );
+    if (depart) fd.set("depart", depart.cle);
     for (const { it } of items) {
       const f = photos.current.get(it.id);
       if (f && d.reponses[it.id]?.r && ECARTS.includes(d.reponses[it.id].r!)) fd.set(`photo_${it.id}`, f);
