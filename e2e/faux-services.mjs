@@ -1,5 +1,24 @@
 // Imite les API de l’IGN (géocodage, itinéraire), de MET Norway et une boîte d’envoi d’e-mails pour les tests.
 import { createServer } from "node:http";
+import { deflateRawSync } from "node:zlib";
+
+/** Archive ZIP à un seul fichier, comme le flux outre-mer de Météo-France (sans contrôle CRC). */
+function zip(nom, texte) {
+  const n = Buffer.from(nom), c = deflateRawSync(texte);
+  const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(c.length, 18); local.writeUInt16LE(n.length, 26);
+  const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(8, 10); cd.writeUInt32LE(c.length, 20); cd.writeUInt16LE(n.length, 28);
+  const fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50, 0); fin.writeUInt16LE(1, 8); fin.writeUInt16LE(1, 10); fin.writeUInt32LE(46 + n.length, 12); fin.writeUInt32LE(30 + n.length + c.length, 16);
+  return Buffer.concat([local, n, c, cd, n, fin]);
+}
+
+/** Nord et Est en vigilance jaune fortes pluies et orages, le reste en vert. */
+function vigilance() {
+  const domaine = (id, pluie) => ({ domain_id: id, max_color_id: pluie, phenomenon_items: [{ phenomenon_id: "1", phenomenon_max_color_id: 1 }, { phenomenon_id: "12", phenomenon_max_color_id: pluie }, { phenomenon_id: "10", phenomenon_max_color_id: -1 }] });
+  const iso = (h) => new Date(Date.now() + h * 3.6e6).toISOString();
+  return { product: { update_time: iso(-1), periods: [{ begin_validity_time: iso(-1), end_validity_time: iso(48), timelaps: { domain_ids: [
+    domaine("VIGI974", 2), domaine("VIGI974-11", 2), domaine("VIGI974-12", 2), domaine("VIGI974-13", 1), domaine("VIGI974-14", 1), domaine("VIGI974-15", 1),
+  ] } }] } };
+}
 import { createServer as createTcp } from "node:net";
 
 /** E-mails reçus par le faux serveur SMTP, lus par les tests sur /emails. L’adresse admin@ est refusée. */
@@ -49,6 +68,11 @@ createServer((req, res) => {
       { distance: 45, attributes: { name: "N1" } },
       { distance: 15, attributes: { name: "Route des Tamarins" } },
     ] }] });
+  }
+
+  if (u.pathname === "/vigilance") {
+    if (req.headers.apikey !== "cle-de-test") return json({}, 401);
+    return res.end(zip("CDPV95FMEE_.json", JSON.stringify(vigilance())));
   }
 
   if (u.pathname === "/meteo/compact") {

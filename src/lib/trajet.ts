@@ -2,12 +2,14 @@ import "server-only";
 import { COMMUNES, communeDans, communeLaPlusProche } from "./communes";
 import type { Ctx } from "./context";
 import { prisma } from "./db";
+import { vigilanceTrajet, type Vigilance } from "./vigilance";
 
 /**
  * Itinéraire et météo d’un trajet, à vérifier par le chauffeur avant le départ.
  * - Itinéraire et adresses : Géoplateforme de l’IGN (service public, sans clé). Profil voiture : il ne connaît
  *   ni le gabarit, ni le tonnage, ni les restrictions aux matières dangereuses.
- * - Météo : MET Norway (données ouvertes, CC BY 4.0, sans clé). Ce n’est pas la vigilance officielle.
+ * - Météo : MET Norway (données ouvertes, CC BY 4.0, sans clé), modèle mondial qui peut manquer un orage local.
+ * - Vigilance officielle : Météo-France (voir vigilance.ts). Sans elle, la page ne doit jamais rassurer.
  * Seules des coordonnées et l’adresse du site sont envoyées, jamais l’identité du chauffeur.
  */
 const GEOPF_URL = process.env.GEOPF_URL || "https://data.geopf.fr";
@@ -165,17 +167,31 @@ function lireSymbole(code: string): { ciel: Ciel; texte: string } {
   return { ciel: "nuages", texte: "Couvert" };
 }
 
+/** Le pire de l’heure de passage et des deux suivantes : une averse ne tombe pas à la minute prévue. */
+export type Risque = { orage: boolean; debitMax: number; forteAnnoncee: boolean; ventMax: number };
+
+function risqueDe(pas: Pas[]): Risque {
+  const periodes = pas.map((x) => (x.data.next_1_hours ? { h: 1, ...x.data.next_1_hours } : { h: 6, ...x.data.next_6_hours }));
+  const codes = periodes.map((p) => p.summary?.symbol_code ?? "");
+  return {
+    orage: codes.some((c) => c.includes("thunder")),
+    debitMax: Math.max(...periodes.map((p) => (p.details?.precipitation_amount ?? 0) / p.h)),
+    forteAnnoncee: codes.some((c) => c.startsWith("heavy")),
+    ventMax: Math.max(...pas.map((x) => (x.data.instant.details.wind_speed ?? 0) * 3.6)),
+  };
+}
+
 export type Etape = {
   lieu: string;
   a: Date;
-  meteo: { ciel: Ciel; texte: string; temperature: number | null; pluieMm: number; surHeures: 1 | 6; ventKmh: number } | null;
+  meteo: { ciel: Ciel; texte: string; temperature: number | null; pluieMm: number; surHeures: 1 | 6; ventKmh: number; risque: Risque } | null;
 };
 
 async function meteoEtape(lieu: string, lat: number, lon: number, a: Date): Promise<{ etape: Etape; majLe?: Date }> {
   try {
     const p = await prevision(lat, lon);
-    const passes = p.pas.filter((x) => Date.parse(x.time) <= a.getTime());
-    const x = passes.at(-1) ?? p.pas[0];
+    const i = Math.max(0, p.pas.findLastIndex((x) => Date.parse(x.time) <= a.getTime()));
+    const x = p.pas[i];
     const periode = x.data.next_1_hours ?? x.data.next_6_hours;
     // Prévision trop ancienne ou trop courte pour couvrir l’heure de passage.
     if (!periode || Math.abs(Date.parse(x.time) - a.getTime()) > 6 * HEURE) return { etape: { lieu, a, meteo: null } };
@@ -190,6 +206,7 @@ async function meteoEtape(lieu: string, lat: number, lon: number, a: Date): Prom
           pluieMm: periode.details?.precipitation_amount ?? 0,
           surHeures: x.data.next_1_hours ? 1 : 6,
           ventKmh: Math.round((d.wind_speed ?? 0) * 3.6),
+          risque: risqueDe(p.pas.slice(i, i + 3).filter((y) => Date.parse(y.time) < a.getTime() + 3 * HEURE)),
         },
       },
     };
@@ -201,18 +218,33 @@ async function meteoEtape(lieu: string, lat: number, lon: number, a: Date): Prom
 
 export type Alerte = { ton: "critical" | "high"; titre: string; conseil: string };
 
+/** Vigilance officielle, en tête des alertes. */
+function alertesVigilance(v: Vigilance): Alerte[] {
+  const out: Alerte[] = [];
+  if (v.cyclone) out.push({ ton: v.cyclone.niveau >= 8 ? "critical" : "high", titre: `${v.cyclone.texte} (Météo-France)`, conseil: "Appliquez les consignes de la préfecture et de votre exploitation avant tout départ." });
+  for (const n of v.niveaux)
+    out.push({
+      ton: n.niveau >= 3 ? "critical" : "high",
+      titre: `Vigilance ${n.couleur} Météo-France : ${n.zones.join(", ")}`,
+      conseil: `${n.phenomene[0].toUpperCase()}${n.phenomene.slice(1)}. ${n.niveau >= 3 ? "Voyez avec votre exploitation avant de partir." : "Soyez attentif, même si le ciel est calme au départ."}`,
+    });
+  return out;
+}
+
 /** Points d’attention tirés de la prévision. Seuils indicatifs, propres à l’application. */
 export function alertesDe(etapes: Etape[]): Alerte[] {
   const out: Alerte[] = [];
   const ou = (f: (m: NonNullable<Etape["meteo"]>) => boolean) => [...new Set(etapes.filter((e) => e.meteo && f(e.meteo)).map((e) => e.lieu))].join(", ");
-  const debit = (m: NonNullable<Etape["meteo"]>) => m.pluieMm / m.surHeures;
-  const orage = ou((m) => m.ciel === "orage");
+  const orage = ou((m) => m.risque.orage);
   if (orage) out.push({ ton: "critical", titre: `Orage prévu : ${orage}`, conseil: "Pas de dépotage pendant l’orage. Appliquez la consigne du site." });
-  const forte = ou((m) => debit(m) >= 7.5);
+  const forte = ou((m) => m.risque.debitMax >= 7.5);
   if (forte) out.push({ ton: "critical", titre: `Forte pluie : ${forte}`, conseil: "Réduisez l’allure et ne franchissez jamais un radier submergé." });
-  const pluie = ou((m) => debit(m) >= 2 && debit(m) < 7.5);
+  // Le modèle, à grandes mailles, sous-estime souvent les cumuls sur le relief : on retient aussi le risque qu’il annonce.
+  const possible = ou((m) => m.risque.debitMax < 7.5 && m.risque.forteAnnoncee);
+  if (possible) out.push({ ton: "high", titre: `Forte pluie possible : ${possible}`, conseil: "Augmentez les distances et ne franchissez jamais un radier submergé." });
+  const pluie = ou((m) => !m.risque.forteAnnoncee && m.risque.debitMax >= 1 && m.risque.debitMax < 7.5);
   if (pluie) out.push({ ton: "high", titre: `Pluie : ${pluie}`, conseil: "Chaussée glissante : augmentez les distances de sécurité." });
-  const vent = ou((m) => m.ventKmh >= 40);
+  const vent = ou((m) => m.risque.ventMax >= 40);
   if (vent) out.push({ ton: "high", titre: `Vent soutenu : ${vent}`, conseil: "Les rafales seront plus fortes. Attention avec une citerne vide." });
   const brume = ou((m) => m.ciel === "brume");
   if (brume) out.push({ ton: "high", titre: `Brouillard : ${brume}`, conseil: "Allumez les feux et adaptez l’allure à la visibilité." });
@@ -221,7 +253,7 @@ export function alertesDe(etapes: Etape[]): Alerte[] {
 
 export type Trajet = {
   de: Lieu; vers: Lieu; depart: Date; passee: boolean;
-  itineraire: Itineraire | null; etapes: Etape[]; alertes: Alerte[]; meteoComplete: boolean; majLe: Date | null;
+  itineraire: Itineraire | null; etapes: Etape[]; alertes: Alerte[]; vigilance: Vigilance | null; meteoComplete: boolean; majLe: Date | null;
 };
 
 export async function preparerTrajet(ctx: Ctx, d: Demande): Promise<Trajet | { erreur: string }> {
@@ -244,12 +276,20 @@ export async function preparerTrajet(ctx: Ctx, d: Demande): Promise<Trajet | { e
   }
   jalons.push({ lieu: vers.nom, lat: vers.lat, lon: vers.lon, a: new Date(depart.getTime() + (itineraire?.dureeMin ?? 0) * 60_000) });
 
-  const res = await Promise.all(jalons.map((j) => meteoEtape(j.lieu, j.lat, j.lon, j.a)));
+  // Communes traversées, pour les zones de vigilance. Sans itinéraire, toute l’île compte.
+  const communes = itineraire
+    ? [...new Set([[de.lon, de.lat], ...itineraire.points, [vers.lon, vers.lat]].map(([lon, lat]) => communeLaPlusProche(lat, lon).nom))]
+    : COMMUNES.map((c) => c.nom);
+  const [vigilance, ...res] = await Promise.all([
+    vigilanceTrajet(communes, depart, jalons.at(-1)!.a),
+    ...jalons.map((j) => meteoEtape(j.lieu, j.lat, j.lon, j.a)),
+  ]);
   const etapes = res.map((r) => r.etape);
   const majs = res.flatMap((r) => (r.majLe ? [r.majLe.getTime()] : []));
   return {
     de, vers, depart, passee, itineraire, etapes,
-    alertes: alertesDe(etapes),
+    alertes: [...(vigilance ? alertesVigilance(vigilance) : []), ...alertesDe(etapes)],
+    vigilance,
     meteoComplete: etapes.every((e) => e.meteo),
     majLe: majs.length ? new Date(Math.min(...majs)) : null,
   };
