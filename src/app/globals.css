@@ -621,3 +621,14 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
   .etapes form > .btn { width: 100%; }
   .visage { min-height: 108px; font-size: 0.9375rem; }
 }
+.notifs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; margin-bottom: 24px; border-radius: var(--radius); background: var(--medium-bg); }
+.notifs.active { background: var(--surface); }
+.notifs > svg { flex: none; }
+.notifs > div { flex: 1 1 220px; }
+.notifs > div span { display: block; margin-top: 2px; }
+.notifs-boutons { display: flex; gap: 8px; }
+.ordre-appel { list-style: none; margin: 16px 0; padding: 0; }
+.ordre-appel li { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: end; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ordre-appel li > div:nth-child(2) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; }
+.depart-alertes .a-decider > div > form { margin-top: 10px; }
+
