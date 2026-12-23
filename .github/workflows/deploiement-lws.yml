@@ -42,8 +42,24 @@ jobs:
         run: |
           rsync -az --delete \
             --exclude .git --exclude node_modules --exclude test-results \
-            --exclude deploy/.env --exclude deploy/backups --exclude deploy/import \
+            --exclude deploy/.env --exclude deploy/.env.sauvegarde --exclude deploy/backups --exclude deploy/import \
             ./ "$LWS_USER@$LWS_HOST:qhse-re/"
+
+      - name: Copie externe des sauvegardes
+        if: steps.pret.outputs.ok
+        env:
+          S3_ADRESSE: ${{ secrets.SAUVEGARDE_S3 }}
+          S3_CLE: ${{ secrets.SAUVEGARDE_CLE_ID }}
+          S3_SECRET: ${{ secrets.SAUVEGARDE_CLE_SECRETE }}
+          CHIFFREMENT: ${{ secrets.SAUVEGARDE_MOT_DE_PASSE }}
+        run: |
+          if [ -z "$S3_ADRESSE" ] || [ -z "$CHIFFREMENT" ]; then
+            echo "::warning::Copie externe des sauvegardes non configurée (secrets SAUVEGARDE_*)."; exit 0
+          fi
+          # Envoyé par l'entrée standard : les valeurs n'apparaissent ni dans les journaux ni dans la liste des processus.
+          printf 'RESTIC_REPOSITORY=%s\nAWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\nRESTIC_PASSWORD=%s\n' \
+            "$S3_ADRESSE" "$S3_CLE" "$S3_SECRET" "$CHIFFREMENT" \
+            | ssh "$LWS_USER@$LWS_HOST" 'umask 077; mkdir -p qhse-re/deploy && cat > qhse-re/deploy/.env.sauvegarde'
 
       - name: Mise à jour des conteneurs
         if: steps.pret.outputs.ok

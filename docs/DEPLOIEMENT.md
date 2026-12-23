@@ -32,14 +32,53 @@ cd ~/qhse-re/deploy && docker compose up -d --build
 ```
 
 ## Sauvegardes
-- Le service `backup` fait un `pg_dump` complet **chaque jour** dans `deploy/backups/`
-  (fichiers joints compris), et supprime les sauvegardes de plus de 30 jours (`RETENTION_DAYS`).
-- **Copie hors du serveur** : à faire en plus, par exemple avec la sauvegarde externe de LWS,
-  ou un `rsync` quotidien vers un autre stockage situé en France.
-- Restaurer une sauvegarde :
-  ```sh
-  docker compose exec -T db pg_restore -U qhse -d qhse --clean < backups/qhse_AAAA-MM-JJ_HHMM.dump
-  ```
+Le service `sauvegarde` tourne **chaque nuit à 3 h (heure de La Réunion)** :
+1. `pg_dump` complet de la base dans `deploy/backups/` (les documents envoyés sont stockés dans la base, donc inclus),
+   gardé 30 jours (`RETENTION_DAYS`).
+2. **Copie chiffrée hors du serveur** (restic, AES-256) vers un stockage S3 situé en France, avec le fichier
+   `deploy/.env` du serveur. Conservation : 30 copies quotidiennes, 12 hebdomadaires, 24 mensuelles.
+   Le stockage ne voit que des données chiffrées.
+3. **Chaque dimanche, test de restauration** : la dernière copie externe est rechargée dans une base temporaire puis supprimée.
+
+Le résultat de la dernière nuit est dans `deploy/backups/ETAT.txt`.
+
+### Configurer la copie externe (une fois)
+Recommandé : **Scaleway Object Storage, région Paris** (société française, environ 0,015 € HT par Go et par mois).
+1. Créer un compte sur scaleway.com, puis *Object Storage* › *Create bucket* : nom `qhse-sauvegardes-<entreprise>`,
+   région **Paris (fr-par)**, visibilité **privée**.
+2. *IAM* › *API keys* › *Generate API key* (accès Object Storage) : noter l’*Access key* et la *Secret key*.
+3. Choisir une **phrase de chiffrement** longue et la ranger dans un coffre de mots de passe :
+   **sans elle, les copies sont illisibles, même pour nous.**
+4. Ajouter 4 secrets GitHub (Settings › Secrets and variables › Actions) :
+   - `SAUVEGARDE_S3` : `s3:https://s3.fr-par.scw.cloud/qhse-sauvegardes-<entreprise>`
+   - `SAUVEGARDE_CLE_ID` : l’Access key
+   - `SAUVEGARDE_CLE_SECRETE` : la Secret key
+   - `SAUVEGARDE_MOT_DE_PASSE` : la phrase de chiffrement
+5. Relancer « Déploiement LWS » (onglet Actions). Le fichier `deploy/.env.sauvegarde` est écrit sur le serveur.
+
+Essai immédiat (sur le serveur, utilisateur `qhse`) :
+```sh
+cd ~/qhse-re/deploy
+docker compose run --rm -e TEST_RESTAURATION=1 --entrypoint sauvegarde.sh sauvegarde une
+cat backups/ETAT.txt
+```
+
+### Remettre en place sur un nouveau serveur (VPS supprimé, changement d’hébergeur)
+1. Préparer le serveur et le déploiement comme à l’installation, **avec les mêmes secrets `SAUVEGARDE_*`**.
+2. Ne pas passer par la page « Installation ». En tant que `qhse` :
+   ```sh
+   cd ~/qhse-re/deploy
+   docker compose run --rm --entrypoint restaurer.sh sauvegarde            # dernière copie
+   # ou : … restaurer.sh --liste   puis   … restaurer.sh <id>
+   docker compose up -d
+   ```
+   La base et les documents reviennent, et le secret de connexion d’origine est remis (les doubles
+   authentifications restent valables).
+
+Restaurer une copie locale du serveur :
+```sh
+docker compose exec -T db pg_restore -U qhse -d qhse --clean --if-exists < backups/qhse_AAAA-MM-JJ_HHMM.dump
+```
 
 ## Veille réglementaire automatique
 1. Créer un compte gratuit sur https://piste.gouv.fr, créer une application et l’abonner à l’API « Légifrance ».
