@@ -205,14 +205,27 @@ async function planningExemple(orgId: string) {
   const o = { organizationId: orgId };
   const logisticien = DEMO_USERS.find((u) => u.role === "logisticien")!;
   if (!(await prisma.user.findUnique({ where: { email: logisticien.email } }))) await compteDemo(orgId, logisticien, await hashPassword(DEMO_PASSWORD));
-  if ((await prisma.planningLigne.count({ where: o })) > 0) return;
+  await responsablesExemple(orgId);
   const david = await prisma.member.findFirst({ where: { ...o, user: { email: "salarie@demo.qhse.re" } }, select: { userId: true } });
   const base = { ...o, section: "ADR" };
-  await prisma.planningLigne.createMany({ data: [0, 1].flatMap((n) => [
-    { ...base, date: day(n), ordre: 0, activite: "Carburants", nom: "SALARIÉ D", userId: david?.userId, creneau: "Matin", horaire: "05:30", vehicule: "GA-101-AA", remorque: "CT-201-BA", mission: "Station Saint-Denis Centre, puis dépôt du Port", voyages: "2" },
-    { ...base, date: day(n), ordre: 1, activite: "Carburants", nom: "EXEMPLE P", creneau: "Après-midi", horaire: "12:30", vehicule: "GA-101-AA", remorque: "CT-201-BA", mission: "Station Saint-Denis Centre", voyages: "1" },
-    { ...base, date: day(n), ordre: 2, activite: "Aviation", vehicule: "PO-301-CA", mission: "Avitaillement, chauffeur à désigner", client: "Pétrolier partenaire" },
-  ]) });
+  // Préversion : deux semaines d’avance à chaque mise en ligne, pour pouvoir essayer « Avant le départ » tous les jours.
+  for (let n = 0; n < (process.env.VERCEL ? 14 : 2); n++) {
+    if ((await prisma.planningLigne.count({ where: { ...o, date: day(n) } })) > 0) continue;
+    await prisma.planningLigne.createMany({ data: [
+      { ...base, date: day(n), ordre: 0, activite: "Carburants", nom: "SALARIÉ D", userId: david?.userId, creneau: "Matin", horaire: "05:30", vehicule: "GA-101-AA", remorque: "CT-201-BA", mission: "Station Saint-Denis Centre, puis dépôt du Port", voyages: "2" },
+      { ...base, date: day(n), ordre: 1, activite: "Carburants", nom: "EXEMPLE P", creneau: "Après-midi", horaire: "12:30", vehicule: "GA-101-AA", remorque: "CT-201-BA", mission: "Station Saint-Denis Centre", voyages: "1" },
+      { ...base, date: day(n), ordre: 2, activite: "Aviation", vehicule: "PO-301-CA", mission: "Avitaillement, chauffeur à désigner", client: "Pétrolier partenaire" },
+      { ...base, date: day(n), ordre: 3, activite: "Carburants", nom: "SALARIÉ D", userId: david?.userId, creneau: "Nuit", horaire: "22:00", vehicule: "GA-102-AB", remorque: "CT-202-BB", mission: "Livraison de nuit à Saint-Pierre" },
+    ] });
+  }
+}
+
+/** Alice et Chloé lisent l’humeur des chauffeurs ; Bruno, animateur, ne la voit pas. */
+async function responsablesExemple(orgId: string) {
+  const o = { organizationId: orgId };
+  if ((await prisma.responsableDepart.count({ where: o })) > 0 || (await prisma.humeur.count({ where: o })) > 0) return;
+  const designes = await prisma.member.findMany({ where: { ...o, user: { email: { in: ["admin@demo.qhse.re", "manager@demo.qhse.re"] } } }, select: { userId: true } });
+  await prisma.responsableDepart.createMany({ data: designes.map((m) => ({ ...o, userId: m.userId })) });
 }
 
 main().finally(() => prisma.$disconnect());

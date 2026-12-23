@@ -3,6 +3,7 @@ import { SectionTabs } from "@/components/SectionTabs";
 import { getCtx } from "@/lib/context";
 import { rubriquesPour } from "@/lib/navigation";
 import { accesTerrain, ROLE_LABELS, can, ownOnly } from "@/lib/permissions";
+import { alertesDepart } from "@/lib/depart";
 import { nbALire } from "@/lib/diffusions";
 import { repo } from "@/lib/records";
 import { prisma } from "@/lib/db";
@@ -42,6 +43,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     if (r.key === "conformite") r.count = count.get("exigences") || undefined;
   }
 
+  // Humeurs, défauts et retards avant les départs du jour.
+  const alertes = (await alertesDepart(ctx)).total;
+  for (const r of rubriques) {
+    for (const o of r.onglets) if (o.href === "/departs" && alertes) Object.assign(o, { count: alertes, hot: true });
+    if (r.key === "suivre" && alertes) Object.assign(r, { count: (r.hot ? r.count ?? 0 : 0) + alertes, hot: true });
+  }
+
   // Documents reçus que la personne connectée n’a pas encore confirmés.
   const aLire = await nbALire(ctx);
   for (const r of rubriques) for (const o of r.onglets) if (o.href === "/diffusions" && aLire) Object.assign(o, { count: aLire, hot: true });
@@ -58,6 +66,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         peutDeclarer={can(ctx.role, "create", "releves")}
         voitDocuments={can(ctx.role, "read", "documents")}
         aLire={aLire}
+        alertesDepart={alertes}
         userName={ctx.userName}
         roleLabel={ROLE_LABELS[ctx.role]}
         orgName={ctx.orgName}

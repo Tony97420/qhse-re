@@ -20,6 +20,8 @@ type Props = {
   /** Noms proposés pendant la saisie des champs « annuaire ». */
   noms?: string[];
   initial: { tracteurId?: string; citerneId?: string; siteId?: string };
+  /** Contrôle ouvert depuis « Avant le départ » : brouillon propre à ce jour et à ce véhicule, puis retour au départ. */
+  depart?: { cle: string; jour: string };
 };
 
 type Draft = {
@@ -52,9 +54,9 @@ async function reduire(file: File): Promise<File> {
   return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
 }
 
-export function Runner({ grille, vehicules, sites, noms = [], initial }: Props) {
+export function Runner({ grille, vehicules, sites, noms = [], initial, depart }: Props) {
   const s = grille.structure;
-  const key = cleBrouillon(grille.id, grille.version);
+  const key = cleBrouillon(grille.id, grille.version, depart);
   const vide: Draft = {
     v: 1, tracteurId: initial.tracteurId ?? "", citerneId: initial.citerneId ?? "", siteId: initial.siteId ?? "",
     evalue: "", entete: {}, reponses: {}, eliminatoires: [], commentaire: "", lu: !s.consigne,
@@ -150,6 +152,7 @@ export function Runner({ grille, vehicules, sites, noms = [], initial }: Props) 
         signatures: surPlace.map((x) => (autres[x.id]?.absent ? { id: x.id, motif: autres[x.id]?.motif } : { id: x.id, image: autres[x.id]?.image ?? undefined })),
       }),
     );
+    if (depart) fd.set("depart", depart.cle);
     for (const { it } of items) {
       const f = photos.current.get(it.id);
       if (f && d.reponses[it.id]?.r && ECARTS.includes(d.reponses[it.id].r!)) fd.set(`photo_${it.id}`, f);

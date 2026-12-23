@@ -219,8 +219,8 @@ export function citerneRequise(cible: string, typeVehicule: string | undefined) 
 }
 
 /** Brouillon gardé sur l’appareil, effacé une fois le contrôle reçu par le serveur. */
-export function cleBrouillon(grilleId: string, version: number) {
-  return `qhse-releve-${grilleId}-v${version}`;
+export function cleBrouillon(grilleId: string, version: number, depart?: { cle: string; jour: string }) {
+  return `qhse-releve-${grilleId}-v${version}${depart ? `-${depart.jour}-${depart.cle}` : ""}`;
 }
 
 export type Bilan = {

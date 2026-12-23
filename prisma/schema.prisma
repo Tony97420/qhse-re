@@ -750,3 +750,55 @@ model PlanningLigne {
   @@index([organizationId, date])
   @@index([organizationId, userId, date])
 }
+
+// ---------- Avant le départ : humeur, contrôles liés au planning, route et météo ----------
+
+/// Prise d’un véhicule par un chauffeur, un jour donné. Les étapes faites se déduisent des relevés ;
+/// cette fiche garde la vérification du trajet et la décision du responsable.
+model Depart {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  nom            String
+  date           DateTime  @db.Date
+  vehicule       String
+  remorque       String    @default("")
+  trajetLe       DateTime?
+  trajetResume   String?
+  /// « autorise » ou « refuse »
+  decision       String?
+  motif          String?
+  decidePar      String?
+  decideLe       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, userId, date, vehicule, remorque])
+}
+
+/// Humeur indiquée avant de prendre la route. Lue seulement par les responsables désignés,
+/// jamais recopiée dans le journal d’activité ni dans un e-mail.
+model Humeur {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  nom            String
+  date           DateTime  @db.Date
+  /// « bien », « moyen » ou « mal »
+  niveau         String
+  commentaire    String?
+  vuPar          String?
+  vuLe           DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([organizationId, userId, date])
+}
+
+/// Personnes désignées pour lire l’humeur et recevoir les alertes avant départ.
+model ResponsableDepart {
+  organizationId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  @@id([organizationId, userId])
+}

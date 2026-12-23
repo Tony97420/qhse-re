@@ -36,12 +36,26 @@ export async function changeRole(memberId: string, fd: FormData) {
   revalidatePath("/utilisateurs");
 }
 
+/** Désigne (ou non) la personne qui lit l’humeur des chauffeurs et reçoit les alertes avant départ. */
+export async function designerResponsable(userId: string, designer: boolean) {
+  const ctx = await getCtx();
+  if (!canManageUsers(ctx.role)) throw new Error("Réservé à l’administrateur.");
+  const m = await prisma.member.findFirst({ where: { userId, organizationId: ctx.orgId }, include: { user: { select: { name: true } } } });
+  if (!m || asRole(m.role) === "salarie") return;
+  const cle = { organizationId: ctx.orgId, userId };
+  if (designer) await prisma.responsableDepart.createMany({ data: cle, skipDuplicates: true });
+  else await prisma.responsableDepart.deleteMany({ where: cle });
+  await log(ctx, "utilisateurs", userId, designer ? "désignation" : "fin de désignation", `Alertes avant départ : ${m.user.name}`);
+  revalidatePath("/", "layout");
+}
+
 export async function removeMember(memberId: string) {
   const ctx = await getCtx();
   if (!canManageUsers(ctx.role)) throw new Error("Réservé à l’administrateur.");
   const m = await prisma.member.findFirst({ where: { id: memberId, organizationId: ctx.orgId } });
   if (!m || m.userId === ctx.userId) return;
   await prisma.member.delete({ where: { id: memberId } });
+  await prisma.responsableDepart.deleteMany({ where: { organizationId: ctx.orgId, userId: m.userId } });
   await prisma.session.deleteMany({ where: { userId: m.userId } });
   await log(ctx, "utilisateurs", m.userId, "retrait de l’entreprise");
   revalidatePath("/utilisateurs");
