@@ -480,6 +480,23 @@ model Grille {
 }
 
 /// Grille remplie. La structure est copiée pour que le relevé reste lisible si la grille change.
+/// Signatures ajoutées à celle de l’auteur : chauffeur sur place, responsable HSE ou direction ensuite.
+model ReleveSignature {
+  id             String   @id @default(cuid())
+  organizationId String
+  releveId       String
+  signataire     String
+  libelle        String
+  nom            String
+  image          String?
+  motif          String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@unique([releveId, signataire])
+  @@index([organizationId])
+}
+
 model Releve {
   id             String   @id @default(cuid())
   organizationId String

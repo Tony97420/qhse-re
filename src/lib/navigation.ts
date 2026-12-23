@@ -16,6 +16,7 @@ export const RUBRIQUES: Record<RubriqueKey, { label: string; entrees: Entree[] }
       m("actions"),
       m("constats"),
       { href: "/controles", label: "Contrôles", area: "releves" },
+      { href: "/petrole", label: "Contrôles pétroliers", ok: (r) => !accesTerrain(r) },
       { href: "/planning", label: "Planning", area: "planning" },
       m("stopwork"),
       m("evenements", "Incidents"),

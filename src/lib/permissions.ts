@@ -57,6 +57,11 @@ export function ownOnly(role: Role, area: Area): boolean {
   return !!MODULES[area].reporterFields;
 }
 
+/** Grilles d’audit (Safe to Load, Safe to Operate…) : réservées à l’encadrement, comme les évaluations de tiers. */
+export function peutRemplir(role: Role, structure: { encadrement?: boolean }): boolean {
+  return can(role, "create", "releves") && !(structure.encadrement && accesTerrain(role));
+}
+
 export function canManageUsers(role: Role) {
   return role === "admin";
 }

@@ -7,6 +7,11 @@ Vivo Energy), saisie point par point sur téléphone avec signature, écarts tra
 grilles sans développement ; stop work avec alerte au tableau de bord ; fiche d’incident élargie ; demandes
 d’intervention ; sites, flotte et sous-traitants.
 
+**Contrôles pétroliers** (auditeur, camion à l’arrêt ou audit en station) : Safe to Load (EN-LOG 003), Safe to Operate
+(EN-LOG 019, tracteur, porteur citerne, citerne, tous les 6 mois) et audit opérationnel v4 (EN-LOG 013), signatures du
+chauffeur et du responsable, fiche PDF à la présentation de l’Excel d’origine (`src/lib/fiche-pdf.ts`). Réservés à
+l’encadrement. La saisie demande du réseau pour l’envoi : le hors connexion n’est pas encore fait.
+
 **Modules** : tableau de bord, évaluation des risques (DUER), situations dangereuses avec photo,
 accidents et incidents, plans de prévention, suivi des expositions, plan d’actions, documents
 qualité (codification et versions), équipements et maintenance, stock, écran d’affichage,
