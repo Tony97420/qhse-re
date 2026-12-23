@@ -6,6 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { Ctx } from "./context";
 import { prisma } from "./db";
 import { prevenirDefaut } from "./depart-email";
+import { avancerAlertes } from "./alertes";
 import { bilan, citerneRequise, erreurItem, sectionsVisibles, REPONSES, SANCTIONS, type Reponses, type Sanction } from "./grilles";
 import type { GrilleScellee } from "./hors-connexion/types";
 import { can, peutRemplir } from "./permissions";
@@ -219,7 +220,7 @@ export async function enregistrerReleve(ctx: Ctx, brut: unknown): Promise<Result
     }
   }
   const releveId = id;
-  if (b.ecarts.length) after(() => prevenirDefaut(ctx, releveId));
+  if (b.ecarts.length) after(() => Promise.all([prevenirDefaut(ctx, releveId), avancerAlertes(ctx.orgId)]));
   revalidatePath("/", "layout");
   return { id };
 }

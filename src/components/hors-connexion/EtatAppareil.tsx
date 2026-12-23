@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CloudOff, CloudUpload, TriangleAlert } from "lucide-react";
+import { desinscrireAppareil } from "@/components/depart/NotificationsDepart";
 import { authClient } from "@/lib/auth-client";
 import { deconnexionEnAttente, deconnexionFaite, definirCourant, ecouter, ecrirePaquet, lireEnvois, lirePaquet } from "@/lib/hors-connexion/base";
 import { ENTETES, envoyerTout } from "@/lib/hors-connexion/envoi";
@@ -65,6 +66,7 @@ export function EtatAppareil({ utilisateur, coquille = false }: { utilisateur: U
         if (!coquille) {
           // Déconnexion demandée sans réseau : elle est terminée avant toute autre chose.
           if (await deconnexionEnAttente()) {
+            await desinscrireAppareil().catch(() => {});
             const { error } = await authClient.signOut();
             if (error) return;
             await deconnexionFaite();

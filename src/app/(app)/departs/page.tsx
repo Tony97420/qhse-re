@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Badge } from "@/components/Cell";
@@ -16,7 +17,10 @@ import { plusJours } from "@/lib/plan";
 import { jourLong, jourPlanning } from "@/lib/planning";
 import { parseDate } from "@/lib/records";
 import { heureLocale } from "@/lib/trajet";
-import { humeurVue } from "./actions";
+import { avancerAlertes, cleAlerte } from "@/lib/alertes";
+import { NotificationsDepart } from "@/components/depart/NotificationsDepart";
+import { clesPush } from "@/lib/push";
+import { humeurVue, prendreEnCharge } from "./actions";
 
 export const metadata: Metadata = { title: "Départs" };
 
@@ -38,6 +42,9 @@ export default async function DepartsPage({ searchParams }: PageProps<"/departs"
   ]);
   // Un refus reste modifiable : le départ peut être autorisé une fois le défaut réparé.
   const aDecider = cEstAuj ? [...alertes.departs, ...prises.filter((p) => p.etat === "refuse")] : [];
+  const suivies = new Map((await prisma.alerteDepart.findMany({ where: { organizationId: ctx.orgId, cle: { in: aDecider.map(cleAlerte) }, prisLe: { not: null } }, select: { cle: true, prisPar: true, prisLe: true } })).map((a) => [a.cle, a]));
+  // Sans tâche planifiée (préversion), les relances avancent quand quelqu’un regarde les départs.
+  after(() => avancerAlertes(ctx.orgId));
   const prets = prises.filter((p) => p.finiLe).length;
 
   return (
@@ -49,6 +56,7 @@ export default async function DepartsPage({ searchParams }: PageProps<"/departs"
           <p>Humeur, contrôles du véhicule, route et météo, à terminer avant l’heure du planning.</p>
         </div>
       </div>
+      {responsable && <NotificationsDepart cle={(await clesPush()).publique} />}
       <nav className="jours" aria-label="Choisir le jour">
         <Link className="iconbtn" href={`/departs?jour=${isoDate(plusJours(jour, -1))}`} aria-label="Jour précédent"><ChevronLeft size={22} /></Link>
         <h2>{jourLong(jour)}</h2>
@@ -87,8 +95,13 @@ export default async function DepartsPage({ searchParams }: PageProps<"/departs"
                   ))}
                   {p.etat === "refuse" && <p>Refusé par {p.decision!.par} : {p.decision!.motif}</p>}
                   <p className="muted">{avancement(p)}</p>
+                  {suivies.has(cleAlerte(p)) ? (
+                    <p><b>{suivies.get(cleAlerte(p))!.prisPar}</b> s’en occupe depuis {heureLocale(suivies.get(cleAlerte(p))!.prisLe!)}.</p>
+                  ) : (
+                    decide && p.etat !== "refuse" && <form action={prendreEnCharge.bind(null, cleAlerte(p))}><button className="btn btn-ghost btn-sm" type="submit">Je m’en occupe</button></form>
+                  )}
                 </div>
-                {decide && p.etat !== "bientot" && <DecisionForm userId={p.userId} cle={p.cle} defauts={p.defauts.length} nom={p.nom} />}
+                {decide && p.etat !== "bientot" && <DecisionForm userId={p.userId} jour={isoDate(p.date)} cle={p.cle} defauts={p.defauts.length} nom={p.nom} />}
               </li>
             ))}
           </ul>

@@ -23,6 +23,7 @@ import { createServer as createTcp } from "node:net";
 
 /** E-mails reçus par le faux serveur SMTP, lus par les tests sur /emails. L’adresse admin@ est refusée. */
 const emails = [];
+const envois = [];
 createTcp((s) => {
   let tampon = "", corps = null, a = "";
   s.on("error", () => {});
@@ -49,6 +50,18 @@ createServer((req, res) => {
   const u = new URL(req.url, "http://localhost:3999");
   const json = (o, code = 200) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
 
+  // Notifications : chaque envoi est gardé, une adresse « /push/perime » imite un appareil désinscrit.
+  if (req.method === "POST" && u.pathname.startsWith("/push/")) {
+    const morceaux = [];
+    req.on("data", (d) => morceaux.push(d));
+    return req.on("end", () => {
+      const corps = Buffer.concat(morceaux);
+      if (u.pathname === "/push/perime") return json({}, 410);
+      envois.push({ vers: u.pathname, corps: corps.toString("base64") });
+      json({}, 201);
+    });
+  }
+  if (u.pathname === "/envois") return json(envois);
   if (u.pathname === "/emails") return json(emails);
 
   // Un résultat en métropole d’abord : l’application doit l’écarter.

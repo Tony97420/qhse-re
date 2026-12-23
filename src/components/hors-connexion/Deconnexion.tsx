@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { LogOut } from "lucide-react";
+import { desinscrireAppareil } from "@/components/depart/NotificationsDepart";
 import { authClient } from "@/lib/auth-client";
 import { oublierCourant } from "@/lib/hors-connexion/base";
 import type { Utilisateur } from "@/lib/hors-connexion/types";
@@ -17,6 +18,8 @@ export function Deconnexion({ utilisateur, className = "navlink" }: { utilisateu
 
   async function sortir() {
     setEncours(true);
+    // Un téléphone partagé ne doit plus recevoir les alertes de la personne qui se déconnecte.
+    await desinscrireAppareil().catch(() => {});
     const echec = await authClient.signOut().then((r) => !!r.error && !r.error.status, () => true);
     await oublierCourant(echec).catch(() => {});
     window.location.href = echec ? "/hors-connexion" : "/connexion";

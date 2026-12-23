@@ -806,7 +806,46 @@ model Humeur {
 model ResponsableDepart {
   organizationId String
   userId         String
+  /// Ordre d’appel : le premier est prévenu d’abord.
+  ordre          Int      @default(0)
   createdAt      DateTime @default(now())
 
   @@id([organizationId, userId])
+}
+
+/// Suivi d’une alerte avant départ : qui a été prévenu, jusqu’où va la relance. Aucun détail n’est copié ici.
+model AlerteDepart {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// Nature et objet de l’alerte ; un nouveau défaut donne une nouvelle alerte.
+  cle            String
+  /// Nombre de messages déjà envoyés dans la suite prévue.
+  palier         Int       @default(0)
+  prochainLe     DateTime? @default(now())
+  prisPar        String?
+  prisLe         DateTime?
+  closLe         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([organizationId, cle])
+}
+
+/// Appareil qui accepte les notifications de l’application.
+model AbonnementPush {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  endpoint       String   @unique
+  p256dh         String
+  auth           String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, userId])
+}
+
+/// Clés qui identifient ce serveur auprès des services de notification, créées au premier besoin.
+model CleServeur {
+  id       String @id
+  publique String
+  privee   String
 }

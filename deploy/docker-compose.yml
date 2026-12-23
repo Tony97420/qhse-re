@@ -42,6 +42,7 @@ services:
 
   # Tâche hebdomadaire de veille réglementaire (lundi 7 h à La Réunion = 3 h UTC).
   # Sans identifiants Légifrance, l’appel est simplement sans effet.
+  # Chaque minute : relance des responsables pour les alertes avant départ.
   veille:
     image: alpine:3.22
     restart: unless-stopped
@@ -52,7 +53,8 @@ services:
       - sh
       - -c
       - |
-        echo "0 3 * * 1 [ -n \"$$CRON_SECRET\" ] && wget -q -O /dev/null --header \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/veille" | crontab -
+        echo "0 3 * * 1 [ -n \"$$CRON_SECRET\" ] && wget -q -O /dev/null --header \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/veille
+        * * * * * [ -n \"$$CRON_SECRET\" ] && wget -q -T 50 -O /dev/null --header \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/alertes" | crontab -
         exec crond -f -l 8
 
   # Outils ponctuels (reprise des fichiers Excel) : docker compose --profile outils run --rm outils …

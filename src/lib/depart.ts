@@ -256,11 +256,12 @@ export const mesDeparts = cache(async (ctx: Ctx) => {
 export const responsablesDepart = cache(async (orgId: string) => {
   const [membres, designes] = await Promise.all([
     prisma.member.findMany({ where: { organizationId: orgId }, select: { userId: true, role: true, user: { select: { name: true, email: true } } } }),
-    prisma.responsableDepart.findMany({ where: { organizationId: orgId }, select: { userId: true } }),
+    prisma.responsableDepart.findMany({ where: { organizationId: orgId }, orderBy: [{ ordre: "asc" }, { createdAt: "asc" }], select: { userId: true } }),
   ]);
   const ids = new Set(designes.map((d) => d.userId));
   // Un salarié ne peut pas être désigné, même s’il l’a été avec un ancien rôle.
-  const choisis = membres.filter((m) => ids.has(m.userId) && asRole(m.role) !== "salarie");
+  const rang = (id: string) => designes.findIndex((d) => d.userId === id);
+  const choisis = membres.filter((m) => ids.has(m.userId) && asRole(m.role) !== "salarie").sort((a, b) => rang(a.userId) - rang(b.userId));
   return { parDefaut: choisis.length === 0, liste: (choisis.length ? choisis : membres.filter((m) => m.role === "admin")).map((m) => ({ userId: m.userId, nom: m.user.name, email: m.user.email })) };
 });
 
@@ -284,10 +285,19 @@ async function humeursAVoir(ctx: Ctx) {
   });
 }
 
+/** Départs à surveiller maintenant : ceux du jour, et ceux d’avant ou d’après minuit. */
+export async function departsSuivis(orgId: string) {
+  const auj = jourPlanning();
+  const maintenant = Date.now();
+  return (await prisesDePoste(orgId, [jourPlanning(-1), auj, jourPlanning(1)])).filter(
+    (p) => +p.date === +auj || (+p.date > +auj ? p.ouvertureLe.getTime() <= maintenant : p.etat === "defaut" && maintenant - p.limite.getTime() < 2 * HEURE),
+  );
+}
+
 /** Ce qui demande une suite avant les départs du jour. */
 export const alertesDepart = cache(async (ctx: Ctx) => {
   if (!voitDeparts(ctx)) return { humeurs: [], departs: [], total: 0 };
-  const [humeurs, prises] = await Promise.all([humeursAVoir(ctx), prisesDePoste(ctx.orgId, [jourPlanning()])]);
+  const [humeurs, prises] = await Promise.all([humeursAVoir(ctx), departsSuivis(ctx.orgId)]);
   const departs = prises.filter((p) => A_VOIR.includes(p.etat)).sort((a, b) => A_VOIR.indexOf(a.etat) - A_VOIR.indexOf(b.etat));
   return { humeurs, departs, total: humeurs.length + departs.length };
 });

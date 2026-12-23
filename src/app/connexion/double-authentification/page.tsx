@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { deconnexionFaite } from "@/lib/hors-connexion/base";
 import { AuthArt } from "@/components/AuthArt";
 
 export default function Page() {
@@ -18,6 +19,8 @@ export default function Page() {
       setError("Code incorrect ou expiré.");
       return;
     }
+    // Une déconnexion demandée plus tôt sans réseau ne doit pas fermer cette nouvelle session.
+    await deconnexionFaite().catch(() => {});
     window.location.href = "/";
   }
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { Suspense } from "react";
 import { Check, ChevronRight, CloudSun, OctagonX } from "lucide-react";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -9,6 +10,7 @@ import { lienDepart, quand, vehicules } from "@/components/depart/CarteDepart";
 import { HumeurForm } from "@/components/depart/HumeurForm";
 import { OptionsLieux } from "@/components/trajet/OptionsLieux";
 import { ResultatTrajet } from "@/components/trajet/ResultatTrajet";
+import { avancerAlertes, cleAlerte } from "@/lib/alertes";
 import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { mesDeparts, responsablesDepart, type PriseDePoste } from "@/lib/depart";
@@ -56,6 +58,10 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
   const etape = !humeur || un("humeur") === "1" ? 1 : restants.length ? 2 : p.trajetLe ? 0 : 3;
   const attente = p.etat === "defaut" || (humeur && humeur.niveau !== "bien" && !humeur.vuLe);
 
+  // Tant que le chauffeur attend, son écran fait avancer les relances, même sans tâche planifiée.
+  if (attente) after(() => avancerAlertes(ctx.orgId));
+  const suivi = p.etat === "defaut" ? await prisma.alerteDepart.findUnique({ where: { organizationId_cle: { organizationId: ctx.orgId, cle: cleAlerte(p) } }, select: { prisPar: true } }) : null;
+
   return (
     <div className="depart">
       {attente && <AutoRefresh seconds={20} />}
@@ -73,7 +79,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
         </div>
       </header>
 
-      <Situation p={p} />
+      <Situation p={p} suiviPar={suivi?.prisPar ?? null} />
       {un("ok") === "controle" && etape === 2 && <p className="alert success" role="status">Contrôle enregistré.{p.etat !== "defaut" && " Passez au suivant."}</p>}
 
       <ol className="etapes">
@@ -138,7 +144,7 @@ function Etape({ n, titre, fait, active, children }: { n: number; titre: string;
 }
 
 /** Ce que le chauffeur doit savoir tout de suite : décision, défaut en attente, retard ou feu vert. */
-function Situation({ p }: { p: PriseDePoste }) {
+function Situation({ p, suiviPar }: { p: PriseDePoste; suiviPar: string | null }) {
   if (p.etat === "refuse")
     return (
       <div className="stopalert" role="alert">
@@ -150,7 +156,7 @@ function Situation({ p }: { p: PriseDePoste }) {
     return (
       <div className="stopalert" role="alert">
         <h2><OctagonX size={20} aria-hidden /> Attendez une décision avant de partir</h2>
-        <p>Point non conforme signalé : {p.defauts.map((d) => d.point).join(" ; ")}. Appelez votre responsable s’il tarde à répondre.</p>
+        <p>Point non conforme signalé : {p.defauts.map((d) => d.point).join(" ; ")}. {suiviPar ? `${suiviPar} s’en occupe.` : "Vos responsables sont alertés dans l’application. Appelez-les s’ils tardent à répondre."}</p>
       </div>
     );
   return (

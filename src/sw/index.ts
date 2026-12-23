@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // Service worker : ouvre l’écran « hors connexion » quand le réseau manque, et envoie en arrière-plan
-// les fiches gardées sur l’appareil. Il ne met en cache aucune page contenant des données de l’entreprise.
+// les fiches gardées sur l’appareil. Il reçoit aussi les alertes avant départ. Il ne met en cache aucune page contenant des données de l’entreprise.
 // Compilé dans public/sw.js par scripts/construire-sw.mjs.
 import { lireEnvois } from "../lib/hors-connexion/base";
 import { envoyerTout } from "../lib/hors-connexion/envoi";
@@ -68,6 +68,36 @@ sw.addEventListener("fetch", (e) => {
   if (e.request.mode === "navigate" && !url.pathname.startsWith("/api/")) e.respondWith(naviguer(e.request));
   else if (url.pathname.startsWith("/_next/static/")) e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r ?? fetch(e.request)));
 });
+// Reçoit les alertes avant départ, même quand l’application est fermée.
+sw.addEventListener("push", (e) => {
+  let m: { titre?: string; texte?: string; tag?: string; lien?: string } = {};
+  try { m = e.data?.json() ?? {}; } catch {}
+  const options = {
+    body: m.texte || "Ouvrez l’application.",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    lang: "fr",
+    tag: m.tag || "qhse",
+    renotify: true, // un rappel sonne de nouveau
+    requireInteraction: true,
+    vibrate: [300, 150, 300, 150, 300],
+    data: { lien: m.lien || "/" },
+  };
+  e.waitUntil(sw.registration.showNotification(m.titre || "QHSE.RE", options));
+});
+sw.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data.lien, sw.location.origin).href;
+  e.waitUntil(
+    sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (l) => {
+      const ouverte = l[0];
+      if (!ouverte) return sw.clients.openWindow(url);
+      await ouverte.focus();
+      return ouverte.navigate(url).catch(() => sw.clients.openWindow(url));
+    }),
+  );
+});
+
 // Le réseau est revenu, même si l’application est fermée (Chrome et Edge sur Android).
 sw.addEventListener("sync" as never, (e: ExtendableEvent & { tag: string }) => {
   if (e.tag !== "qhse-envoi") return;
