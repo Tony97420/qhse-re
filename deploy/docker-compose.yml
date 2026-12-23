@@ -35,6 +35,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      # Vigilance officielle Météo-France sur la page « Itinéraire et météo » (clé gratuite).
+      METEOFRANCE_API_KEY: ${METEOFRANCE_API_KEY:-}
       # Identifie l’application auprès du service météo (site ou e-mail de contact).
       METEO_USER_AGENT: ${METEO_USER_AGENT:-application-qhse/1.0 https://${DOMAIN}}
 

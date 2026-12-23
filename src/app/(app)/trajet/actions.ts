@@ -15,7 +15,7 @@ export async function confirmerTrajet(fd: FormData) {
   const t = await preparerTrajet(ctx, demande);
   const params = new URLSearchParams(demande);
   if (!("erreur" in t)) {
-    const meteo = [...t.alertes.map((a) => a.titre), ...(t.meteoComplete ? [] : ["météo incomplète"])].join(" ; ") || "aucune alerte météo";
+    const meteo = [...t.alertes.map((a) => a.titre), ...(t.vigilance ? [] : ["vigilance officielle non vérifiée"]), ...(t.meteoComplete ? [] : ["météo incomplète"])].join(" ; ") || "aucune alerte météo";
     await log(ctx, "trajet", ctx.userId, "vérification", `${t.de.nom} → ${t.vers.nom}, départ ${jourLocal(t.depart)} à ${heureLocale(t.depart)} · ${meteo}`);
     params.set("ok", "1");
   }

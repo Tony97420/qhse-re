@@ -72,11 +72,14 @@ DATABASE_URL=… npx tsx scripts/import-referentiels.ts --entreprise "<nom de l�
 - Relançable sans doublon. Les logos se déposent ensuite dans Ressources › Sociétés.
 
 ## Itinéraire et météo
-Rien à créer : les deux services sont gratuits et sans clé.
 - Itinéraire et adresses : Géoplateforme de l’IGN (`data.geopf.fr`), calcul pour une voiture.
 - Météo : MET Norway (`api.met.no`). Le service demande que l’application s’identifie : renseigner `METEO_USER_AGENT`,
   par exemple `qhse/1.0 contact@mondomaine.re` (par défaut sur le serveur : l’adresse du site ; à ajouter aussi dans Vercel).
-Le serveur doit pouvoir joindre ces deux adresses. Seules des coordonnées et des adresses de sites y sont envoyées.
+- Vigilance officielle : API « Vigilance » de Météo-France (`public-api.meteofrance.fr`), gratuite mais avec un compte.
+  Créer un compte sur https://portail-api.meteofrance.fr, souscrire à l’API Vigilance, générer une clé de type « API Key »
+  et la mettre dans `METEOFRANCE_API_KEY` (`deploy/.env` et Vercel). La clé expire : noter sa date de fin.
+  Sans clé, la page affiche « vigilance non vérifiée » et renvoie vers la carte de Météo-France.
+Le serveur doit pouvoir joindre ces trois adresses. Seules des coordonnées et des adresses de sites y sont envoyées.
 
 ## Lancer une reprise sur le serveur
 Déposer les fichiers Excel dans `~/qhse-re/deploy/import/` (WinSCP, FileZilla ou `scp`), jamais dans le dépôt GitHub.

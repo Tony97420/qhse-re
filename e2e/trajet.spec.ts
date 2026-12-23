@@ -37,12 +37,23 @@ test("le chauffeur vérifie son itinéraire et la météo, puis le confirme", as
   await expect(page.getByText(/Dépôt du Port → Saint-Pierre, départ .* à 06:30 · Orage prévu/).first()).toBeVisible();
 });
 
-test("un site est situé à La Réunion, sans alerte par beau temps", async ({ page }) => {
+test("vigilance jaune sur les zones traversées, même si la prévision est calme", async ({ page }) => {
   await login(page, "salarie");
   await page.goto("/trajet");
   await verifier(page, "Station Saint-Denis Centre");
-  await expect(page.getByText("ni orage, ni pluie marquée")).toBeVisible();
+  await expect(page.getByText("Vigilance jaune Météo-France : Nord", { exact: true })).toBeVisible();
+  await expect(page.getByText("Fortes pluies et orages.")).toBeVisible();
+  await expect(page.getByText("ni orage, ni pluie marquée")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Google Maps" })).toHaveAttribute("href", /destination=-20\.88230,55\.45040/);
+  await shot(page, "trajet-vigilance");
+});
+
+test("aucune alerte dans l’Ouest, resté en vert", async ({ page }) => {
+  await login(page, "salarie");
+  await page.goto("/trajet");
+  await verifier(page, "Saint-Paul");
+  await expect(page.getByText("Pas de vigilance Météo-France")).toBeVisible();
+  await expect(page.getByText(/Vigilance jaune/)).toHaveCount(0);
 });
 
 test("une panne de service est dite clairement", async ({ page }) => {

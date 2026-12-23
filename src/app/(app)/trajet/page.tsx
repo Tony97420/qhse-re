@@ -11,6 +11,7 @@ import { confirmerTrajet } from "./actions";
 
 export const metadata: Metadata = { title: "Itinéraire et météo" };
 
+const VIGILANCE = "https://vigilance.meteofrance.fr/fr/la-reunion";
 const ICONES: Record<Ciel, typeof Sun> = { orage: CloudLightning, pluie: CloudRain, brume: CloudFog, soleil: Sun, eclaircies: CloudSun, nuages: Cloud };
 
 export default async function TrajetPage({ searchParams }: PageProps<"/trajet">) {
@@ -77,7 +78,7 @@ export default async function TrajetPage({ searchParams }: PageProps<"/trajet">)
       <section className="trajet-liens" aria-labelledby="t-officiel">
         <h2 id="t-officiel">À consulter aussi</h2>
         <ul>
-          <li><a href="https://vigilance.meteofrance.fr/fr/la-reunion" target="_blank" rel="noreferrer">Vigilance Météo-France <ExternalLink size={16} aria-hidden /></a><span>Alertes officielles : cyclone, fortes pluies, vent, houle</span></li>
+          <li><a href={VIGILANCE} target="_blank" rel="noreferrer">Vigilance Météo-France <ExternalLink size={16} aria-hidden /></a><span>Alertes officielles : cyclone, fortes pluies, vent, houle</span></li>
           <li><a href="https://www.infotrafic.re" target="_blank" rel="noreferrer">Infotrafic Réunion <ExternalLink size={16} aria-hidden /></a><span>Route du littoral, routes fermées, travaux, webcams</span></li>
         </ul>
       </section>
@@ -106,6 +107,11 @@ async function Resultat({ ctx, d, ok }: { ctx: Ctx; d: Demande; ok: boolean }) {
 
       <section aria-labelledby="t-meteo">
         <h2 id="t-meteo">Météo sur le trajet, {jourLocal(t.depart)}</h2>
+        {!t.vigilance && (
+          <p className="alert trajet-inconnue" role="alert">
+            La vigilance officielle n’a pas pu être vérifiée. Regardez <a href={VIGILANCE} target="_blank" rel="noreferrer">la carte Météo-France</a> avant de partir : la prévision ci-dessous peut manquer un orage ou une forte pluie locale.
+          </p>
+        )}
         {t.alertes.length > 0 && (
           <ul className="trajet-alertes">
             {t.alertes.map((a) => (
@@ -118,7 +124,7 @@ async function Resultat({ ctx, d, ok }: { ctx: Ctx; d: Demande; ok: boolean }) {
         ) : (
           <>
             {!t.meteoComplete && <p className="alert error" role="alert">La météo manque sur une partie du trajet. Consultez Météo-France avant de partir.</p>}
-            {t.meteoComplete && t.alertes.length === 0 && <p>La prévision ne signale ni orage, ni pluie marquée, ni vent soutenu.</p>}
+            {t.vigilance && t.meteoComplete && t.alertes.length === 0 && <p>Pas de vigilance Météo-France pluie, orage ou vent sur ce trajet, et la prévision ne montre ni orage, ni pluie marquée, ni vent soutenu.</p>}
             <ol className="trajet-etapes">
               {t.etapes.map((e, i) => {
                 const Icone = e.meteo ? ICONES[e.meteo.ciel] : null;
@@ -139,6 +145,7 @@ async function Resultat({ ctx, d, ok }: { ctx: Ctx; d: Demande; ok: boolean }) {
               })}
             </ol>
             <p className="trajet-source">
+              {t.vigilance && `Vigilance Météo-France émise ${jourLocal(t.vigilance.emiseLe)} à ${heureLocale(t.vigilance.emiseLe)}. `}
               {t.majLe && `Prévision mise à jour ${jourLocal(t.majLe)} à ${heureLocale(t.majLe)}. `}
               Données <a href="https://www.met.no/en" target="_blank" rel="noreferrer">MET Norway</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noreferrer">CC BY 4.0</a>).
             </p>
