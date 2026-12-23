@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { BIBLIOTHEQUE } from "../src/lib/bibliotheque";
+import { FICHES_PETROLE } from "../src/lib/bibliotheque-petrole";
 import { EXIGENCES_DE_BASE } from "../src/lib/veille-base";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
@@ -132,6 +133,9 @@ async function societesEtParc(orgId: string) {
   // Numéro fictif (tranche réservée aux fictions) : proposé au chauffeur qui signale un défaut sans réseau.
   const contact = { email: "manager@demo.qhse.re", telephone: "06 39 98 00 12" };
   await prisma.personne.updateMany({ where: { ...o, nom: "Chloé Manager", telephone: null }, data: contact });
+  // Fiches pétrolières encore en mise au point : remises à jour tant que personne ne les a modifiées (version 1).
+  for (const m of FICHES_PETROLE)
+    await prisma.grille.updateMany({ where: { ...o, modele: m.modele, version: 1 }, data: { titre: m.titre, categorie: m.categorie, structure: m.structure } });
   if ((await prisma.societe.count({ where: o })) > 0) return;
   await prisma.societe.create({ data: { ...o, nom: "Groupe Démo", code: "GD", type: "Groupe", statut: "Active" } });
   const transports = await prisma.societe.create({ data: { ...o, nom: "Transports Démo", code: "TD", type: "Filiale", statut: "Active" } });
