@@ -1,5 +1,5 @@
 import "server-only";
-import { COMMUNES, communeDans, communeLaPlusProche } from "./communes";
+import { COMMUNES, communeDans, communeLaPlusProche, simple } from "./communes";
 import type { Ctx } from "./context";
 import { prisma } from "./db";
 import { vigilanceTrajet, type Vigilance } from "./vigilance";
@@ -44,6 +44,17 @@ export function sitesTrajet(ctx: Ctx) {
     orderBy: { nom: "asc" },
     select: { id: true, nom: true, type: true },
   });
+}
+
+/** Première destination citée dans la mission du planning (« Station Est, puis dépôt »), à confirmer par le chauffeur. */
+export function destinationProbable(missions: string[], sites: { id: string; nom: string }[], depart: string) {
+  for (const partie of missions.flatMap((m) => m.split(/\n|;|,|\bpuis\b|\+|>|→/i))) {
+    const site = sites.filter((s) => simple(partie).includes(simple(s.nom))).sort((a, b) => b.nom.length - a.nom.length)[0];
+    const commune = site ? undefined : communeDans(partie);
+    const v = site ? `site:${site.id}` : commune ? `commune:${commune.nom}` : "";
+    if (v && v !== depart) return v;
+  }
+  return "";
 }
 
 type Geocodage = { features?: { geometry?: { coordinates?: [number, number] }; properties?: { score?: number; city?: string; citycode?: string } }[] };

@@ -80,6 +80,12 @@ Restaurer une copie locale du serveur :
 docker compose exec -T db pg_restore -U qhse -d qhse --clean --if-exists < backups/qhse_AAAA-MM-JJ_HHMM.dump
 ```
 
+## Alertes avant départ sur téléphone
+- **Notifications** : rien à régler. Chaque responsable ouvre Suivre > Départs sur son téléphone et touche « Activer ». Sur iPhone,
+  l’application doit d’abord être ajoutée à l’écran d’accueil depuis Safari.
+- **Relances** : le service `veille` appelle `/api/alertes` chaque minute (`CRON_SECRET`, déjà généré). Sur la préversion Vercel, l’offre
+  gratuite n’a pas de tâche à la minute : les relances n’avancent que si l’écran du chauffeur ou d’un responsable est ouvert.
+
 ## Veille réglementaire automatique
 1. Créer un compte gratuit sur https://piste.gouv.fr, créer une application et l’abonner à l’API « Légifrance ».
 2. Copier ses identifiants dans `deploy/.env` sur le serveur (`LEGIFRANCE_CLIENT_ID`, `LEGIFRANCE_CLIENT_SECRET`).

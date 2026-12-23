@@ -18,7 +18,7 @@ export default defineConfig({
       url: "http://localhost:3000",
       reuseExistingServer: true,
       timeout: 180_000,
-      env: { GEOPF_URL: "http://localhost:3999", METEO_API_URL: "http://localhost:3999/meteo", VIGILANCE_URL: "http://localhost:3999/vigilance", METEOFRANCE_API_KEY: "cle-de-test", SMTP_HOST: "localhost", SMTP_PORT: "3998", EMAIL_FROM: "notifications@demo.qhse.re" },
+      env: { GEOPF_URL: "http://localhost:3999", METEO_API_URL: "http://localhost:3999/meteo", VIGILANCE_URL: "http://localhost:3999/vigilance", METEOFRANCE_API_KEY: "cle-de-test", SMTP_HOST: "localhost", SMTP_PORT: "3998", EMAIL_FROM: "notifications@demo.qhse.re", CRON_SECRET: "cron-de-test", PUSH_TEST_LOCAL: "1" },
     },
   ],
 });

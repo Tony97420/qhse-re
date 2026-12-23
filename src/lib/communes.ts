@@ -26,7 +26,7 @@ export const COMMUNES: { nom: string; insee: string; lat: number; lon: number }[
   { nom: "Salazie", insee: "97421", lat: -21.0275, lon: 55.5394 },
 ];
 
-const simple = (s: string) =>
+export const simple = (s: string) =>
   ` ${s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\bst\b/g, "saint").replace(/\bste\b/g, "sainte").trim()} `;
 
 /** Commune citée dans un nom ou une adresse : « Station Saint-Denis Centre » donne Saint-Denis. */

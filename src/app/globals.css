@@ -548,3 +548,85 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
 .tournees dt { font-size: 0.8125rem; color: var(--muted); }
 .tournees dd { margin: 0; font-weight: 600; }
 @media (max-width: 640px) { .jours h2 { flex: 1; text-align: center; } .jours form { width: 100%; margin: 0; } .jours input { flex: 1; } }
+
+/* ---------- Avant le départ ---------- */
+.v-bien { --humeur: var(--ok); --humeur-bg: var(--ok-bg); }
+.v-moyen { --humeur: var(--high); --humeur-bg: var(--high-bg); }
+.v-mal { --humeur: var(--critical); --humeur-bg: var(--critical-bg); }
+.carte-depart a > span:first-child { flex: 1; }
+.carte-depart .badge { margin-top: 6px; }
+.depart { max-width: 720px; }
+.depart > h1 { margin-bottom: 16px; }
+.depart-choix { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; }
+.depart-choix a { display: grid; min-height: 48px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 8px; text-decoration: none; font-weight: 700; white-space: nowrap; }
+.depart-choix a span { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
+.depart-choix a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.depart-choix a[aria-current="page"] span { color: inherit; }
+.depart-tete { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
+.depart-tete > b { flex: none; font-size: 2.25rem; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
+.depart-tete div span { display: block; overflow-wrap: anywhere; }
+.depart-tete div span:first-child { font-weight: 700; }
+.depart .stopalert p { margin: 0; font-weight: 500; }
+.etapes { list-style: none; margin: 0 0 32px; padding: 0; }
+.etapes > li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; padding: 18px 0; border-top: 1px solid var(--line); }
+.etapes > li:not(.active, .fait) h2 { color: var(--muted); font-weight: 600; }
+.etapes h2 { margin: 3px 0 0; }
+.etapes li.active h2 { margin-bottom: 14px; }
+.etapes li > div > p { margin: 6px 0 0; }
+.etape-n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line-strong); font-weight: 700; color: var(--muted); }
+.etapes .active > .etape-n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.etapes .fait > .etape-n { background: var(--ok-bg); border-color: var(--ok-bg); color: var(--ok); }
+.visages { border: 0; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.visages legend { padding: 0; margin-bottom: 10px; }
+.visage {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 116px; padding: 12px 6px; text-align: center; line-height: 1.2;
+  border: 2px solid var(--line-strong); border-radius: 12px; font-weight: 700; cursor: pointer;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), transform 100ms var(--ease-out);
+}
+.visage:active { transform: scale(0.97); }
+.visage svg { color: var(--humeur); }
+.visage input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.visage:has(input:checked) { border-color: var(--humeur); background: var(--humeur-bg); }
+.visage:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.etapes form > .btn { margin-top: 18px; }
+.alert.depart-humeur { background: var(--humeur-bg); color: var(--humeur); margin: 10px 0 0; }
+.depart-controles { list-style: none; margin: 0; padding: 0; }
+.depart-controles li { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; padding: 8px 0; }
+.depart-controles li + li { border-top: 1px solid var(--line); }
+.depart-controles li > span > b, .depart-controles li > span > span { display: block; }
+.depart-controles .btn, .depart-controles svg { flex: none; }
+.depart-controles .ok { color: var(--ok); }
+.etapes .trajet-form { margin-bottom: 24px; }
+.etapes .trajet h2 { margin: 0 0 12px; color: var(--ink); }
+.etapes .trajet-confirmer { margin-bottom: 0; }
+.depart-alertes { margin-bottom: 32px; }
+.depart-alertes > p { margin: -6px 0 10px; }
+.depart-alertes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.depart-alertes li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius); background: var(--humeur-bg); }
+.depart-alertes li > svg { flex: none; color: var(--humeur); }
+.depart-alertes li > div { flex: 1; }
+.depart-alertes li p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.depart-alertes li.a-decider { align-items: flex-start; gap: 14px 32px; background: none; border: 1px solid var(--line-strong); }
+.depart-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.decision { flex: 0 1 380px; }
+.decision-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.decision-boutons .btn { flex: 1; }
+@media (max-width: 700px) {
+  .depart-alertes li { flex-wrap: wrap; }
+  .depart-alertes li > form { flex: 1 0 100%; }
+  .depart-alertes li > form .btn { width: 100%; }
+  .depart-alertes li.a-decider > div { flex-basis: 100%; }
+  .etapes form > .btn { width: 100%; }
+  .visage { min-height: 108px; font-size: 0.9375rem; }
+}
+.notifs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; margin-bottom: 24px; border-radius: var(--radius); background: var(--medium-bg); }
+.notifs.active { background: var(--surface); }
+.notifs > svg { flex: none; }
+.notifs > div { flex: 1 1 220px; }
+.notifs > div span { display: block; margin-top: 2px; }
+.notifs-boutons { display: flex; gap: 8px; }
+.ordre-appel { list-style: none; margin: 16px 0; padding: 0; }
+.ordre-appel li { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: end; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.ordre-appel li > div:nth-child(2) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; }
+.depart-alertes .a-decider > div > form { margin-top: 10px; }
+

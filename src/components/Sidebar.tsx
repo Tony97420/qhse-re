@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpenCheck, CalendarDays, CloudSun, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Scale, Settings, Truck, X } from "lucide-react";
+import { BookOpenCheck, CalendarDays, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Route, Scale, Settings, Truck, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
 import { authClient } from "@/lib/auth-client";
+import { desinscrireAppareil } from "./depart/NotificationsDepart";
 
 type Props = {
   rubriques: Rubrique[];
@@ -17,6 +18,8 @@ type Props = {
   voitDocuments: boolean;
   /** Documents reçus, pas encore confirmés. */
   aLire: number;
+  /** Départs du jour qui demandent une suite. */
+  alertesDepart: number;
   userName: string;
   roleLabel: string;
   orgName: string;
@@ -25,7 +28,7 @@ type Props = {
 
 const ICONES: Record<RubriqueKey, typeof Gauge> = { suivre: ListChecks, conformite: Scale, ressources: Truck, reglages: Settings };
 
-export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDocuments, aLire, userName, roleLabel, orgName, logo }: Props) {
+export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDocuments, aLire, alertesDepart, userName, roleLabel, orgName, logo }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const courante = rubriqueDe(rubriques, path);
@@ -41,9 +44,11 @@ export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDo
   const rub = (r: Rubrique) => link(r.href, r.label, ICONES[r.key], courante?.key === r.key, r.count, r.hot);
   const reglages = rubriques.find((r) => r.key === "reglages");
   // Le bouton flottant « Déclarer » sur téléphone, sauf dans un formulaire ou une grille en cours.
-  const fab = peutDeclarer && segs.length <= 1 && segs[0] !== "declarer";
+  const fab = peutDeclarer && segs.length <= 1 && !["declarer", "depart", "departs"].includes(segs[0]);
 
   async function signOut() {
+    // Un téléphone partagé ne doit plus recevoir les alertes de la personne qui se déconnecte.
+    await desinscrireAppareil().catch(() => {});
     await authClient.signOut();
     window.location.href = "/connexion";
   }
@@ -80,8 +85,9 @@ export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDo
         {link("/", "Accueil", Gauge, path === "/")}
         {salarie ? (
           <>
+            {gerePlanning && link("/departs", "Départs", Route, segs[0] === "departs", alertesDepart, true)}
             {link("/planning", gerePlanning ? "Planning" : "Mon planning", CalendarDays, segs[0] === "planning")}
-            {peutDeclarer && link("/trajet", "Itinéraire et météo", CloudSun, segs[0] === "trajet")}
+            {peutDeclarer && !gerePlanning && link("/depart", "Avant le départ", Route, segs[0] === "depart" || segs[0] === "trajet")}
             {link("/mes-declarations", "Mes déclarations", Inbox, segs[0] === "mes-declarations")}
             {link("/diffusions", "Documents à lire", BookOpenCheck, segs[0] === "diffusions", aLire, true)}
             {voitDocuments && link("/documents", "Documents qualité", FileText, segs[0] === "documents")}

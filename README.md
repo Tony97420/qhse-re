@@ -15,6 +15,13 @@ utilisateurs et rôles, journal d’activité.
 **Planning** : le logisticien importe le planning Excel du jour ou saisit les lignes ; chaque salarié voit ses propres
 tournées dès l’accueil. Le fichier est lu dans le navigateur : congés et arrêts de travail ne sont ni affichés ni envoyés.
 
+**Avant le départ** : pour chaque véhicule prévu au planning, le chauffeur indique son humeur (vert, orange, rouge, message
+obligatoire pour orange et rouge), fait les contrôles quotidien, hebdomadaire et mensuel dus, puis vérifie la route et la météo.
+L’écran « Départs » montre aux responsables les retards et les défauts : ils autorisent ou refusent le départ, rien n’est bloqué
+d’office. L’humeur n’est lue que par les personnes désignées dans « Utilisateurs », et n’apparaît ni au journal ni dans les e-mails.
+Ces personnes reçoivent une notification sur leur téléphone, application fermée ; sans réponse en trois minutes, la suivante
+est prévenue.
+
 **Rôles** : administrateur, animateur QHSE, manager, logisticien (accès du salarié, plus le planning), salarié (le salarié signale et consulte les
 documents diffusés).
 
