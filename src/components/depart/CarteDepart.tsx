@@ -21,8 +21,8 @@ export function CarteDepart({ departs }: { departs: PriseDePoste[] }) {
               <Link href={lienDepart(p)}>
                 <span>
                   <b>{quand(p)} · {vehicules(p)}</b>
-                  <span className="muted">{reste === 0 ? "Toutes les étapes sont faites" : `${reste} étape${reste > 1 ? "s" : ""} à faire${p.heure ? ` avant ${p.heure}` : ""}`}</span>
-                  <Badge value={ETATS[p.etat]} />
+                  <span className="muted">{reste === 0 ? "Toutes les étapes sont faites" : `${reste} étape${reste > 1 ? "s" : ""} à faire`}</span>
+                  {["defaut", "refuse", "autorise"].includes(p.etat) && <Badge value={ETATS[p.etat]} />}
                 </span>
                 <ChevronRight size={20} aria-hidden />
               </Link>

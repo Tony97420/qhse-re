@@ -16,7 +16,8 @@ import { listeALire } from "@/lib/diffusions";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AlertesDepart } from "@/components/depart/AlertesDepart";
 import { CarteDepart } from "@/components/depart/CarteDepart";
-import { alertesDepart, estResponsable, mesDeparts, voitDeparts } from "@/lib/depart";
+import { HumeurForm } from "@/components/depart/HumeurForm";
+import { alertesDepart, responsablesDepart, estResponsable, mesDeparts, voitDeparts } from "@/lib/depart";
 import { MesTournees } from "@/components/planning/MesTournees";
 import { jourPlanning, mesTournees } from "@/lib/planning";
 import { SignalementFeed } from "@/components/SignalementFeed";
@@ -29,6 +30,8 @@ export default async function Dashboard() {
   if (voitDeparts(ctx)) after(() => avancerAlertes(ctx.orgId));
   // Rappel à l’accueil tant que le responsable n’a aucun téléphone inscrit.
   const aInscrire = (await estResponsable(ctx)) && (await prisma.abonnementPush.count({ where: { organizationId: ctx.orgId, userId: ctx.userId } })) === 0;
+  // L’humeur passe avant tout le reste : elle est demandée dès l’accueil, puis les contrôles s’ouvrent.
+  const sansHumeur = departs.find((p) => !p.humeurFaite);
   const full = !accesTerrain(ctx.role);
   const max = Math.max(1, ...d.byOrigin.map(([, n]) => n));
   const maxEv = Math.max(1, ...d.eventsByType.map(([, n]) => n));
@@ -81,7 +84,14 @@ export default async function Dashboard() {
       {voitDeparts(ctx) && <AutoRefresh seconds={60} />}
       {aInscrire && <NotificationsDepart cle={(await clesPush()).publique} />}
       <AlertesDepart alertes={alertes} />
-      <CarteDepart departs={departs} />
+      {sansHumeur ? (
+        <section className="humeur-accueil" aria-labelledby="t-humeur">
+          <h2 id="t-humeur" className="humeur-titre">Comment ça va aujourd’hui ?</h2>
+          <HumeurForm cle={sansHumeur.cle} lecteurs={(await responsablesDepart(ctx.orgId)).liste.map((r) => r.nom).join(", ")} titreId="t-humeur" />
+        </section>
+      ) : (
+        <CarteDepart departs={departs} />
+      )}
 
       <MesTournees tournees={tournees} titre="Mes tournées" />
 

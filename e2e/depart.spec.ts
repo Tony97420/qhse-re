@@ -15,6 +15,9 @@ async function sql(texte: string, valeurs: unknown[] = []) {
   try { return (await c.query(texte, valeurs)).rows; } finally { await c.end(); }
 }
 
+/** Contrôles encore à faire. */
+const controles = (page: Page) => page.locator(".depart-controles a");
+
 /** Un seul départ pour David aujourd’hui, rien de fait. */
 async function preparer(horaire: string) {
   const [d] = await sql(`select u.id, m."organizationId" org from "user" u join member m on m."userId" = u.id where u.email = 'salarie@demo.qhse.re'`);
@@ -89,25 +92,28 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
   const animateur = await autre(browser, "animateur");
 
   await login(page, "salarie");
-  await expect(page.getByRole("link", { name: new RegExp(`${horaire} · GA-102-AB`) })).toContainText("5 étapes à faire");
+  // L’humeur est demandée dès l’accueil, puis seule à l’écran « Avant le départ ».
+  await expect(page.getByRole("group", { name: "Comment ça va aujourd’hui ?" }).getByRole("button")).toHaveCount(3);
   await shot(page, "depart-accueil");
   await openNav(page);
   await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Avant le départ" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Avant le départ");
-  await expect(page.getByRole("link", { name: "Commencer" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("David, comment ça va aujourd’hui ?");
+  await expect(page.locator(".depart-controles")).toHaveCount(0);
+  await shot(page, "depart-smileys");
 
   // Orange et rouge : commentaire obligatoire.
-  await page.getByRole("radio", { name: "Tout va bien" }).check();
-  await expect(page.getByLabel(/^Votre message/)).toHaveCount(0);
-  await page.getByRole("radio", { name: "Ça ne va pas" }).check();
-  const envoyer = page.getByRole("button", { name: "Envoyer et continuer" });
+  await page.getByRole("button", { name: "Ça ne va pas" }).click();
+  const envoyer = page.getByRole("button", { name: "Envoyer" });
   await expect(envoyer).toBeDisabled();
   const message = `Nuit trop courte ${Date.now()}`;
-  await page.getByLabel(/^Votre message/).fill(message);
+  await page.getByLabel(/^Que se passe-t-il/).fill(message);
   await expect(page.getByText(/Lu seulement par .*Chloé Manager/)).toBeVisible();
   await shot(page, "depart-humeur");
   await envoyer.click();
   await expect(page.getByText("Appelez votre responsable avant de prendre la route")).toBeVisible();
+  await expect(page.getByText(/attend d’être lu/)).toHaveCount(0);
+  await expect(controles(page)).toHaveCount(3);
+  await shot(page, "depart-controles");
 
   // Visible pour la responsable désignée, pas pour l’animateur, ni dans l’e-mail, ni au journal.
   await manager.goto("/");
@@ -127,7 +133,7 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
   expect((await mails()).every((m) => !m.brut.includes("Nuit trop courte") && !m.a.startsWith("animateur"))).toBe(true);
 
   // Premier contrôle avec un défaut : décision attendue.
-  await page.getByRole("link", { name: "Commencer" }).first().click();
+  await page.locator(".depart-controles .suivant").click();
   await remplir(page, "Pneu avant gauche entaillé");
   await expect(page.getByText("Attendez une décision avant de partir")).toBeVisible();
   await shot(page, "depart-defaut");
@@ -144,7 +150,8 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
   await page.reload();
   await expect(page.getByText("Ne partez pas")).toBeVisible();
   await expect(page.getByText("Chloé Manager : Passe à l’atelier d’abord")).toBeVisible();
-  await expect(page.getByText(/Chloé Manager a lu votre message/)).toBeVisible();
+  // Message rouge lu : le rappel d’appeler disparaît.
+  await expect(page.getByText("Appelez votre responsable avant de prendre la route")).toHaveCount(0);
   await decision.getByLabel(/^Consigne/).fill("Pneu changé, tu peux y aller");
   await decision.getByRole("button", { name: "Autoriser le départ" }).click();
   await expect(manager.locator(".a-decider")).toHaveCount(0);
@@ -154,16 +161,17 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
   await expect(page.getByText("Départ autorisé par Chloé Manager.")).toBeVisible();
   await expect(page.getByRole("button", { name: "J’ai tout vérifié" })).toHaveCount(0);
   for (let reste = 2; reste > 0; reste--) {
-    await expect(page.getByRole("link", { name: "Commencer" })).toHaveCount(reste);
-    await page.getByRole("link", { name: "Commencer" }).first().click();
+    await expect(controles(page)).toHaveCount(reste);
+    await page.locator(".depart-controles .suivant").click();
     await remplir(page);
   }
+  await page.getByText("Changer le trajet").click();
   await expect(page.getByLabel("Destination").locator("option:checked")).toHaveText("Saint-Paul");
   await expect(page.getByRole("heading", { name: /Météo sur le trajet/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await shot(page, "depart-meteo");
   await page.getByRole("button", { name: "J’ai tout vérifié" }).click();
-  await expect(page.getByText("Toutes les étapes sont faites")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bonne route, David !" })).toBeVisible();
   await shot(page, "depart-pret");
   await manager.goto("/departs");
   await expect(manager.getByRole("row", { name: /David Salarié/ })).toContainText("Terminé à");
@@ -180,11 +188,19 @@ test("heure passée sans contrôle : alerte, et le contrôle hebdomadaire d’un
 
   await login(page, "salarie");
   await page.goto("/depart");
-  await expect(page.getByText("L’heure prévue est passée")).toBeVisible();
-  await page.getByRole("radio", { name: "Tout va bien" }).check();
-  await page.getByRole("button", { name: "Continuer" }).click();
+  // Un seul geste, et rien sur le retard côté chauffeur.
+  await page.getByRole("button", { name: "Tout va bien" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vos contrôles");
+  await expect(page.locator("main")).not.toContainText(/heure prévue|retard/i);
+  await shot(page, "depart-un-sur-trois");
   await expect(page.locator(".depart-controles li", { hasText: "hebdomadaire" })).toContainText("par Collègue Exemple");
-  await expect(page.getByRole("link", { name: "Commencer" })).toHaveCount(2);
+  await expect(controles(page)).toHaveCount(2);
+
+  await page.getByRole("link", { name: "Changer mon humeur" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("David, comment ça va aujourd’hui ?");
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /00:05 · GA-102-AB/ })).toContainText("3 étapes à faire");
+  await expect(page.locator(".carte-depart")).not.toContainText("En retard");
 
   const manager = await autre(browser, "manager");
   await expect(manager.getByRole("alert").filter({ hasText: "avant départ" })).toContainText("En retard, 00:05");
