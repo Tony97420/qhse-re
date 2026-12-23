@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { Runner } from "@/components/grilles/Runner";
 import { getCtx } from "@/lib/context";
-import { prisma } from "@/lib/db";
 import { isoDate } from "@/lib/format";
 import { can, peutRemplir } from "@/lib/permissions";
 import { jourPlanning } from "@/lib/planning";
-import { estPetrolier, getGrille, referentiel } from "@/lib/releves";
+import { estPetrolier, getGrille, nomsAnnuaire, referentiel } from "@/lib/releves";
+import { sceller } from "@/lib/sceau";
 
 export const metadata: Metadata = { title: "Nouveau contrôle" };
 
@@ -19,9 +19,7 @@ export default async function NouveauControle({ searchParams }: PageProps<"/cont
   const g = await getGrille(ctx, String(sp.grille ?? ""));
   if (!g || !g.actif || !peutRemplir(ctx.role, g.structure)) notFound();
   const { vehicules, sites } = await referentiel(ctx);
-  // L’annuaire n’est lu que pour les grilles qui le proposent, et par un rôle qui y a accès.
-  const annuaire = g.structure.entete.some((c) => c.annuaire) && can(ctx.role, "read", "personnes");
-  const noms = annuaire ? (await prisma.personne.findMany({ where: { organizationId: ctx.orgId, OR: [{ statut: null }, { statut: { not: "Parti" } }] }, orderBy: { nom: "asc" }, select: { nom: true } })).map((x) => x.nom) : [];
+  const noms = g.structure.entete.some((c) => c.annuaire) ? await nomsAnnuaire(ctx) : [];
   const pick = (k: string) => (typeof sp[k] === "string" ? String(sp[k]) : undefined);
   const depart = pick("depart")?.slice(0, 200);
   const retour = depart
@@ -31,10 +29,11 @@ export default async function NouveauControle({ searchParams }: PageProps<"/cont
     <div>
       <Link href={retour.href} className="crumb"><ChevronLeft size={16} /> {retour.label}</Link>
       <Runner
-        grille={{ id: g.id, titre: g.titre, code: g.code, cible: g.cible as never, version: g.version, structure: g.structure }}
+        utilisateur={{ id: ctx.userId, orgId: ctx.orgId, nom: ctx.userName }}
+        grille={sceller(ctx.orgId, g)}
         vehicules={vehicules}
         sites={sites}
-        noms={[...new Set(noms)]}
+        noms={noms}
         initial={{ tracteurId: pick("tracteur"), citerneId: pick("citerne"), siteId: pick("site") }}
         depart={depart ? { cle: depart, jour: isoDate(jourPlanning()) } : undefined}
       />

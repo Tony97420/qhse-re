@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import type { Ctx } from "./context";
 import { isoDate } from "./format";
+import { can } from "./permissions";
 import { BIBLIOTHEQUE } from "./bibliotheque";
 import { structureSchema, type Structure } from "./grilles";
 
@@ -54,6 +55,13 @@ export async function referentiel(ctx: Ctx) {
     prisma.site.findMany({ where: { organizationId: ctx.orgId, NOT: { statut: "Inactif" } }, orderBy: { nom: "asc" }, select: { id: true, nom: true, type: true } }),
   ]);
   return { vehicules, sites };
+}
+
+/** Noms proposés pendant la saisie, pour un rôle qui a accès à l’annuaire. */
+export async function nomsAnnuaire(ctx: Ctx) {
+  if (!can(ctx.role, "read", "personnes")) return [];
+  const l = await prisma.personne.findMany({ where: { organizationId: ctx.orgId, OR: [{ statut: null }, { statut: { not: "Parti" } }] }, orderBy: { nom: "asc" }, select: { nom: true } });
+  return [...new Set(l.map((x) => x.nom))];
 }
 
 export function frJour(d: Date) {

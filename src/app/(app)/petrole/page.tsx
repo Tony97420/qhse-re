@@ -64,6 +64,7 @@ export default async function PetrolePage() {
 
       <section aria-labelledby="t-faire" style={{ marginBottom: 32 }}>
         <h2 id="t-faire">Faire un contrôle</h2>
+        <p className="muted" style={{ margin: "-4px 0 12px" }}>Sans réseau, <Link href="/hors-connexion" prefetch={false}>ouvrez vos fiches gardées sur cet appareil</Link>.</p>
         {actives.length === 0 ? (
           <div className="empty"><b>Aucune fiche installée</b>Ajoutez-les depuis Réglages, Grilles, « Bibliothèque de modèles ».</div>
         ) : (

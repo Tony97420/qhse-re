@@ -53,7 +53,8 @@ export type Controle = {
   /** Contrôle trouvé pour la période : quand, et par qui s’il s’agit d’un collègue. */
   fait: { id: string; le: Date; par: string | null } | null;
 };
-export type Defaut = { releveId: string; le: Date; point: string; commentaire: string };
+/** `recuLe` : contrôle rempli sans réseau et arrivé plus tard. */
+export type Defaut = { releveId: string; le: Date; recuLe: Date | null; point: string; commentaire: string };
 
 export type PriseDePoste = {
   cle: string;
@@ -83,8 +84,8 @@ export type PriseDePoste = {
 };
 
 function etatDe(p: Omit<PriseDePoste, "etat">, maintenant: Date): Etat {
-  const dernier = Math.max(0, ...p.defauts.map((d) => d.le.getTime()));
-  // Un défaut signalé après la décision en demande une nouvelle.
+  const dernier = Math.max(0, ...p.defauts.map((d) => (d.recuLe ?? d.le).getTime()));
+  // Un défaut signalé, ou reçu, après la décision en demande une nouvelle.
   const decision = p.decision && p.decision.le.getTime() >= dernier ? p.decision.choix : null;
   if (decision === "refuse") return "refuse";
   if (p.defauts.length && !decision) return "defaut";
@@ -220,7 +221,7 @@ export async function prisesDePoste(orgId: string, jours: Date[], userId?: strin
   const ids = [...new Set(prises.flatMap((p) => [...p.avecDefauts]))];
   const details = new Map<string, Defaut[]>();
   if (ids.length) {
-    for (const x of await prisma.releve.findMany({ where: { ...org, id: { in: ids } }, select: { id: true, createdAt: true, structure: true, reponses: true } })) {
+    for (const x of await prisma.releve.findMany({ where: { ...org, id: { in: ids } }, select: { id: true, createdAt: true, recuLe: true, structure: true, reponses: true } })) {
       const reps = (x.reponses ?? {}) as Reponses;
       details.set(
         x.id,
@@ -230,7 +231,7 @@ export async function prisesDePoste(orgId: string, jours: Date[], userId?: strin
             const lignes = (rep?.lignes ?? []).filter((l) => l.etat === "non_conforme");
             // « À reporter » peut attendre : seul « Non conforme » demande une décision avant le départ.
             if (rep?.r !== "non_conforme" && lignes.length === 0) return [];
-            return [{ releveId: x.id, le: x.createdAt, point: it.libelle, commentaire: rep?.commentaire || lignes.map((l) => `n° ${l.numero} : ${l.commentaire}`).join(" ; ") }];
+            return [{ releveId: x.id, le: x.createdAt, recuLe: x.recuLe, point: it.libelle, commentaire: rep?.commentaire || lignes.map((l) => `n° ${l.numero} : ${l.commentaire}`).join(" ; ") }];
           }),
         ),
       );

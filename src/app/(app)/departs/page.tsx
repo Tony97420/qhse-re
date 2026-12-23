@@ -83,7 +83,7 @@ export default async function DepartsPage({ searchParams }: PageProps<"/departs"
                 <div>
                   <p className="depart-ligne"><b>{quand(p)}</b> <b>{p.nom}</b> <span>{vehicules(p)}</span> <Badge value={ETATS[p.etat]} /></p>
                   {p.defauts.map((d, i) => (
-                    <p key={i}>{can(ctx.role, "read", "releves") && decide ? <Link href={`/controles/${d.releveId}`}>{d.point}</Link> : d.point}{d.commentaire ? ` : ${d.commentaire}` : ""}</p>
+                    <p key={i}>{can(ctx.role, "read", "releves") && decide ? <Link href={`/controles/${d.releveId}`}>{d.point}</Link> : d.point}{d.commentaire ? ` : ${d.commentaire}` : ""}{d.recuLe && <span className="muted"> (relevé à {heureLocale(d.le)} sans réseau, reçu à {heureLocale(d.recuLe)})</span>}</p>
                   ))}
                   {p.etat === "refuse" && <p>Refusé par {p.decision!.par} : {p.decision!.motif}</p>}
                   <p className="muted">{avancement(p)}</p>

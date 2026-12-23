@@ -621,3 +621,41 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
   .etapes form > .btn { width: 100%; }
   .visage { min-height: 108px; font-size: 0.9375rem; }
 }
+
+/* ---------- Hors connexion : état de l’appareil, écran sans réseau ---------- */
+.appareil:not(:empty) { display: grid; gap: 8px; margin-bottom: 20px; }
+.appareil-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 10px 14px; border-radius: 8px; font-weight: 600; font-size: 0.9375rem; background: var(--surface); }
+.appareil-ligne > svg { flex: none; }
+.appareil-ligne > span { flex: 1 1 200px; }
+.appareil-ligne > a, .appareil-ligne > .linkbtn { display: inline-flex; align-items: center; min-height: 32px; font-weight: 700; }
+.appareil-ligne.attend { background: var(--high-bg); color: var(--high); }
+.appareil-ligne.grave { background: var(--critical-bg); color: var(--critical); }
+.appareil-ligne.parti { background: var(--ok-bg); color: var(--ok); }
+.coquille { max-width: 860px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px) 64px; min-height: 100dvh; }
+.coquille > section { margin-bottom: 32px; }
+.coquille-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 14px 0; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.coquille-tete .brand { padding: 0; color: var(--ink); }
+.coquille-nom { margin-left: auto; font-size: 0.875rem; overflow-wrap: anywhere; }
+.coquille-sortir { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 0.875rem; }
+.coquille-groupe { margin-bottom: 18px; }
+.coquille-groupe h3 { margin: 0 0 8px; font-size: 0.9375rem; color: var(--muted); }
+.gardes { list-style: none; margin: 0 0 16px; padding: 0; border-top: 1px solid var(--line); }
+.gardes > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.gardes > li > div:first-child { flex: 1 1 260px; }
+.gardes b, .gardes span { display: block; overflow-wrap: anywhere; }
+.gardes-attente { color: var(--high); font-weight: 600; font-size: 0.875rem; }
+.gardes-erreur { color: var(--critical); font-weight: 600; font-size: 0.875rem; }
+.gardes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.garde { display: flex; gap: 12px; align-items: flex-start; }
+.garde svg { flex: none; margin-top: 1px; }
+.garde p { margin: 0; }
+.appeler { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.side-foot > .navlink { background: none; border: 0; width: 100%; margin-top: 8px; cursor: pointer; font: inherit; }
+.dialogue { border: 0; border-radius: 12px; padding: 24px; width: min(460px, calc(100vw - 32px)); background: var(--bg); color: var(--ink); }
+.dialogue::backdrop { background: rgb(0 0 0 / 0.5); }
+.dialogue h2 { margin-top: 0; }
+.dialogue-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+@media (max-width: 560px) { .dialogue-actions .btn, .appeler .btn { width: 100%; } .coquille-nom { margin-left: 0; order: 3; flex-basis: 100%; } .coquille-sortir { margin-left: auto; } }
+.coquille-note { margin: -16px 0 32px; }
+.immats { white-space: nowrap; }
+.appeler + p { margin: 10px 0 0; }

@@ -1,3 +1,4 @@
+import { EtatAppareil } from "@/components/hors-connexion/EtatAppareil";
 import { Sidebar } from "@/components/Sidebar";
 import { SectionTabs } from "@/components/SectionTabs";
 import { getCtx } from "@/lib/context";
@@ -67,12 +68,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         voitDocuments={can(ctx.role, "read", "documents")}
         aLire={aLire}
         alertesDepart={alertes}
-        userName={ctx.userName}
+        utilisateur={{ id: ctx.userId, orgId: ctx.orgId, nom: ctx.userName }}
         roleLabel={ROLE_LABELS[ctx.role]}
         orgName={ctx.orgName}
         logo={groupe ? { src: `/api/fichiers/${groupe.logoId}`, alt: groupe.nom } : null}
       />
       <main className="main">
+        <EtatAppareil utilisateur={{ id: ctx.userId, orgId: ctx.orgId, nom: ctx.userName }} />
         <SectionTabs rubriques={rubriques} />
         {children}
       </main>

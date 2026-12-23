@@ -66,8 +66,6 @@ test("Safe to Load : dernier chargement, signatures, PDF, puis signature du resp
   await expect(page.getByRole("status")).toContainText("1 écart ajouté au plan d’actions");
   await expect(page.locator(".recap")).toContainText("Accepté, dernier chargement");
   const href = await pdf(page, "stl");
-  // Le brouillon n’est effacé qu’une fois le contrôle reçu.
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("qhse-releve-")).length)).toBe(0);
 
   const section = page.locator("section").filter({ hasText: "Signature du Responsable QHSE" });
   await section.getByRole("button", { name: "Signer" }).click();

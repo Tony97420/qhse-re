@@ -48,3 +48,4 @@ next-env.d.ts
 /deploy/.env
 /deploy/import
 /deploy/.env.sauvegarde
+/public/sw.js

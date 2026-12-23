@@ -1,40 +1,30 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Check, ChevronLeft, ChevronRight, Clock, List, Minus, Plus, X } from "lucide-react";
-import { soumettreReleve } from "@/app/(app)/controles/actions";
+import { Garde } from "@/components/hors-connexion/Garde";
 import {
-  ECARTS, REPONSES, SANCTIONS, bilan, citerneRequise, cleBrouillon, erreurItem, sectionsVisibles, today,
-  type Cible, type Item, type Ligne, type Reponse, type ReponseItem, type Reponses, type Sanction, type Structure,
+  ECARTS, REPONSES, SANCTIONS, bilan, citerneRequise, erreurItem, sectionsVisibles, today,
+  type Item, type Ligne, type Reponse, type ReponseItem, type Sanction,
 } from "@/lib/grilles";
 import { toneOf } from "@/lib/format";
+import { deposer, ecrireBrouillon, ecrirePhoto, lireBrouillon, lirePhotos, rouvrir, supprimerBrouillon } from "@/lib/hors-connexion/base";
+import { envoyerTout, transmettre } from "@/lib/hors-connexion/envoi";
+import { cleUtilisateur, type AutreSignature, type Brouillon, type Envoi, type GrilleScellee, type Issue, type LienDepart, type Photo, type Saisie, type SiteChoix, type Utilisateur, type VehiculeChoix } from "@/lib/hors-connexion/types";
 import { SignaturePad } from "./SignaturePad";
 
-type Vehicule = { id: string; immatriculation: string; type: string; flexibles: string | null; attelage: string | null };
-type Site = { id: string; nom: string; type: string | null };
-
 type Props = {
-  grille: { id: string; titre: string; code: string | null; cible: Cible; version: number; structure: Structure };
-  vehicules: Vehicule[];
-  sites: Site[];
+  utilisateur: Utilisateur;
+  grille: GrilleScellee;
+  vehicules: VehiculeChoix[];
+  sites: SiteChoix[];
   /** Noms proposés pendant la saisie des champs « annuaire ». */
   noms?: string[];
   initial: { tracteurId?: string; citerneId?: string; siteId?: string };
   /** Contrôle ouvert depuis « Avant le départ » : brouillon propre à ce jour et à ce véhicule, puis retour au départ. */
-  depart?: { cle: string; jour: string };
-};
-
-type Draft = {
-  v: number;
-  tracteurId: string;
-  citerneId: string;
-  siteId: string;
-  evalue: string;
-  entete: Record<string, string>;
-  reponses: Reponses;
-  eliminatoires: string[];
-  commentaire: string;
-  lu: boolean;
+  depart?: LienDepart;
+  /** Fiche commencée à reprendre, quand elle n’est pas celle attendue par défaut. */
+  cleBrouillon?: string;
 };
 
 const ICONES: Record<Reponse, typeof Check> = { conforme: Check, non_conforme: X, a_reporter: Clock, sans_objet: Minus };
@@ -54,50 +44,85 @@ async function reduire(file: File): Promise<File> {
   return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
 }
 
-export function Runner({ grille, vehicules, sites, noms = [], initial, depart }: Props) {
+/** Au-delà, on n’attend plus à l’écran : la fiche est déjà gardée, l’envoi continue derrière. */
+const PATIENCE = 12_000;
+const maintenant = () => Date.now();
+
+export function Runner({ utilisateur, grille, vehicules, sites, noms = [], initial, depart, cleBrouillon }: Props) {
   const s = grille.structure;
-  const key = cleBrouillon(grille.id, grille.version);
-  const vide: Draft = {
-    v: 1, tracteurId: initial.tracteurId ?? "", citerneId: initial.citerneId ?? "", siteId: initial.siteId ?? "",
+  const proprietaire = cleUtilisateur(utilisateur);
+  const cle = cleBrouillon ?? [proprietaire, grille.id, `v${grille.version}`, ...(depart ? [depart.jour, depart.cle] : [])].join("|");
+  const vide: Saisie = {
+    tracteurId: initial.tracteurId ?? "", citerneId: initial.citerneId ?? "", siteId: initial.siteId ?? "",
     evalue: "", entete: {}, reponses: {}, eliminatoires: [], commentaire: "", lu: !s.consigne,
   };
-  const [d, setD] = useState<Draft>(vide);
+  const [d, setD] = useState<Saisie>(vide);
+  const [pret, setPret] = useState(false);
   const [restaure, setRestaure] = useState(false);
   // -1 : préparation ; 0..n-1 : un point par écran ; n : récapitulatif et signature.
   const [pas, setPas] = useState(-1);
   const [vue, setVue] = useState<"pas" | "liste">("pas");
   const [signature, setSignature] = useState<string | null>(null);
   // Signatures sur place en plus de celle de l’auteur (chauffeur contrôlé), ou motif d’absence.
-  const [autres, setAutres] = useState<Record<string, { image?: string | null; absent?: boolean; motif?: string }>>({});
+  const [autres, setAutres] = useState<Record<string, AutreSignature>>({});
   const [commentaires, setCommentaires] = useState<Record<string, boolean>>({});
   const [tentative, setTentative] = useState(false);
-  const photos = useRef(new Map<string, File>());
+  const photos = useRef(new Map<string, Photo>());
   const [apercus, setApercus] = useState<Record<string, string>>({});
-  const [state, action, pending] = useActionState(soumettreReleve, undefined);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [garde, setGarde] = useState<{ envoi: Envoi; garde: boolean; session: boolean } | null>(null);
+  const [stockage, setStockage] = useState(true);
   const titre = useRef<HTMLHeadingElement>(null);
 
-  // Brouillon gardé sur l’appareil : un contrôle interrompu (appel, perte de réseau) reprend où il en était.
+  // Fiche gardée sur l’appareil avec ses photos et ses signatures : un contrôle interrompu reprend où il en était.
+  const charger = useCallback(async (k: string) => {
+    const [b, ph] = await Promise.all([lireBrouillon(k), lirePhotos(k)]);
+    if (!b) return false;
+    setD(b.saisie);
+    setSignature(b.signature);
+    setAutres(b.autres);
+    photos.current = new Map(ph.map((p) => [p.item, p]));
+    setApercus(Object.fromEntries(ph.map((p) => [p.item, URL.createObjectURL(p.image)])));
+    return true;
+  }, []);
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const saved = JSON.parse(raw) as Draft;
-        if (saved.v === 1 && Object.keys(saved.reponses).length) {
-          setD({ ...vide, ...saved }); // eslint-disable-line react-hooks/set-state-in-effect
-          setRestaure(true);
-        }
-      }
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+    let fini = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture asynchrone du stockage
+    charger(cle).then(
+      (oui) => { if (!fini) { setRestaure(oui); setPret(true); } },
+      () => { if (!fini) { setStockage(false); setPret(true); } },
+    );
+    return () => { fini = true; };
+  }, [cle, charger]);
+
+  const envoyee = useRef(false);
+  const commencee = Object.keys(d.reponses).length > 0 || !!signature;
+  const brouillon = useMemo<Brouillon>(() => ({
+    cle, proprietaire, nom: utilisateur.nom, majLe: 0, grille, saisie: d, signature, autres, depart,
+    objet: [...new Set([d.tracteurId, d.citerneId].map((id) => vehicules.find((v) => v.id === id)?.immatriculation).concat(d.evalue || d.entete.chauffeur))].filter(Boolean).join(" + "),
+  }), [cle, proprietaire, utilisateur.nom, grille, d, signature, autres, depart, vehicules]);
   useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(d));
-    } catch {}
-  }, [d, key]);
+    if (!pret || !commencee) return;
+    let fait = false;
+    const garder = () => {
+      if (fait || envoyee.current) return;
+      fait = true;
+      ecrireBrouillon({ ...brouillon, majLe: Date.now() }).then(() => setStockage(true), () => setStockage(false));
+    };
+    const t = setTimeout(garder, 250);
+    // L’application peut être fermée ou mise en veille juste après la dernière réponse.
+    window.addEventListener("pagehide", garder);
+    document.addEventListener("visibilitychange", garder);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pagehide", garder);
+      document.removeEventListener("visibilitychange", garder);
+    };
+  }, [brouillon, pret, commencee]);
 
   const choisis = useMemo(
-    () => [d.tracteurId, d.citerneId].map((id) => vehicules.find((v) => v.id === id)).filter((v): v is Vehicule => !!v),
+    () => [d.tracteurId, d.citerneId].map((id) => vehicules.find((v) => v.id === id)).filter((v): v is VehiculeChoix => !!v),
     [vehicules, d.tracteurId, d.citerneId],
   );
   const sections = useMemo(() => sectionsVisibles(s, choisis, d.entete), [s, choisis, d.entete]);
@@ -109,7 +134,7 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
     window.scrollTo({ top: 0 });
   }, [pas, vue]);
 
-  const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
+  const set = (patch: Partial<Saisie>) => setD((x) => ({ ...x, ...patch }));
   const setRep = (id: string, patch: Partial<ReponseItem>) => setD((x) => ({ ...x, reponses: { ...x.reponses, [id]: { ...x.reponses[id], ...patch } } }));
 
   // ---------- Préparation ----------
@@ -132,14 +157,23 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
     setPas((p) => Math.min(n, p + 1));
   }
 
-  function envoyer() {
+  async function envoyer() {
     setTentative(true);
     if (premierManquant >= 0 || (s.signature && !signature) || surPlace.some((x) => !signe(x.id))) return;
-    const fd = new FormData();
-    fd.set(
-      "payload",
-      JSON.stringify({
-        grilleId: grille.id,
+    setPending(true);
+    setErreur(null);
+    const b = bilan(s, sections, d.reponses, d.eliminatoires);
+    const id = crypto.randomUUID();
+    const envoi: Envoi = {
+      id, proprietaire, nom: utilisateur.nom, termineLe: maintenant(), statut: "attente",
+      resultat: b.resultat,
+      ecarts: b.ecarts.map((e) => e.item.libelle),
+      alerte: b.elimine || b.ecarts.some((e) => e.rep.r !== "a_reporter"),
+      brouillon: { ...brouillon, majLe: maintenant() },
+      corps: {
+        cle: id,
+        utilisateur: utilisateur.id,
+        grille,
         siteId: d.siteId || undefined,
         tracteurId: d.tracteurId || undefined,
         citerneId: d.citerneId || undefined,
@@ -150,18 +184,50 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
         commentaire: d.commentaire,
         signature: signature ?? undefined,
         signatures: surPlace.map((x) => (autres[x.id]?.absent ? { id: x.id, motif: autres[x.id]?.motif } : { id: x.id, image: autres[x.id]?.image ?? undefined })),
-      }),
-    );
-    if (depart) fd.set("depart", depart.cle);
-    for (const { it } of items) {
+      },
+    };
+    const jointes = items.flatMap(({ it }) => {
       const f = photos.current.get(it.id);
-      if (f && d.reponses[it.id]?.r && ECARTS.includes(d.reponses[it.id].r!)) fd.set(`photo_${it.id}`, f);
-    }
-    // Le brouillon reste sur l’appareil jusqu’à la confirmation du serveur (effacé sur la page du rapport).
-    startTransition(() => action(fd));
+      return f && d.reponses[it.id]?.r && ECARTS.includes(d.reponses[it.id].r!) ? [f] : [];
+    });
+    // D’abord sur l’appareil, ensuite sur le réseau : une coupure à n’importe quel moment ne perd rien.
+    envoyee.current = true;
+    const surAppareil = await deposer(envoi, jointes).then(() => true, () => false);
+    await partir(envoi, surAppareil, jointes);
   }
 
+  async function partir(envoi: Envoi, surAppareil: boolean, jointes: Photo[]) {
+    setPending(true);
+    const depuisAppareil = async (): Promise<Issue> => (await envoyerTout(envoi.id)).get(envoi.id) ?? { etat: "reseau" };
+    const issue = await Promise.race([
+      (surAppareil ? depuisAppareil() : transmettre(envoi, jointes)).catch((): Issue => ({ etat: "serveur" })),
+      new Promise<Issue>((ok) => { if (surAppareil) setTimeout(() => ok({ etat: "reseau" }), PATIENCE); }),
+    ]);
+    if (issue.etat === "recu") {
+      window.location.assign(depart ? `/depart?${new URLSearchParams({ d: depart.cle, ok: "controle" })}` : `/controles/${issue.releveId}?ok=1`);
+      return;
+    }
+    setPending(false);
+    if (issue.etat === "refuse") {
+      // Retour à la fiche, avec la raison : elle redevient modifiable.
+      const k = surAppareil ? await rouvrir(envoi.id).catch(() => null) : null;
+      if (k && k !== cle) return window.location.assign(`/hors-connexion?${new URLSearchParams({ brouillon: k })}`);
+      if (k) await charger(k);
+      envoyee.current = false;
+      setGarde(null);
+      setErreur(issue.erreur);
+      return;
+    }
+    setGarde({ envoi, garde: surAppareil, session: issue.etat === "session" || issue.etat === "compte" });
+    // Envoi en arrière-plan, même application fermée, sur les navigateurs qui le permettent.
+    if (surAppareil) navigator.serviceWorker?.ready.then((r) => (r as unknown as { sync?: { register(t: string): Promise<void> } }).sync?.register("qhse-envoi")).catch(() => {});
+  }
+
+  if (garde) return <Garde {...garde} utilisateur={utilisateur} onRetry={() => void partir(garde.envoi, garde.garde, [...photos.current.values()])} />;
+
   const head = (
+    <>
+    {!stockage && <p className="alert error" role="alert">Cet appareil ne peut pas garder la fiche (mémoire pleine ou navigation privée). Restez sur cette page jusqu’à l’envoi.</p>}
     <div className="run-head">
       <div>
         <p className="run-kicker">{grille.code ? `${grille.code} · ` : ""}{grille.titre}</p>
@@ -174,6 +240,7 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
         </button>
       )}
     </div>
+    </>
   );
 
   if (pas === -1) {
@@ -187,7 +254,11 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
         {restaure && (
           <div className="alert info" role="status">
             Contrôle repris là où vous l’aviez laissé.{" "}
-            <button type="button" className="linkbtn" onClick={() => { setD(vide); setRestaure(false); }}>Tout recommencer</button>
+            <button type="button" className="linkbtn" onClick={() => {
+              setD(vide); setSignature(null); setAutres({}); setApercus({}); setRestaure(false);
+              photos.current.clear();
+              supprimerBrouillon(cle).catch(() => {});
+            }}>Tout recommencer</button>
           </div>
         )}
         <div className="fields">
@@ -271,7 +342,7 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
         )}
         <div className="run-bar">
           <span className="muted">{n} point{n > 1 ? "s" : ""} à vérifier</span>
-          <button type="button" className="btn btn-primary btn-lg" disabled={prepErreurs.length > 0} onClick={() => setPas(premierManquant >= 0 ? premierManquant : 0)}>
+          <button type="button" className="btn btn-primary btn-lg" disabled={!pret || prepErreurs.length > 0} onClick={() => setPas(premierManquant >= 0 ? premierManquant : restaure ? n : 0)}>
             Commencer <ChevronRight size={18} />
           </button>
         </div>
@@ -383,7 +454,9 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
                 const f = e.currentTarget.files?.[0];
                 if (!f) return;
                 const small = await reduire(f);
-                photos.current.set(it.id, small);
+                const photo: Photo = { id: crypto.randomUUID(), parent: cle, item: it.id, nom: small.name, image: small };
+                photos.current.set(it.id, photo);
+                ecrirePhoto(photo).catch(() => setStockage(false));
                 setApercus((x) => ({ ...x, [it.id]: URL.createObjectURL(small) }));
               }}
             />
@@ -505,10 +578,10 @@ export function Runner({ grille, vehicules, sites, noms = [], initial, depart }:
             </div>
           );
         })}
-        {state?.error && <div className="alert error" role="alert" style={{ marginTop: 16 }}>{state.error}</div>}
+        {erreur && <div className="alert error" role="alert" style={{ marginTop: 16 }}>{erreur}</div>}
         <div className="run-bar">
           <button type="button" className="btn btn-ghost" onClick={() => setPas(n - 1)}><ChevronLeft size={18} /> Retour</button>
-          <button type="button" className="btn btn-primary btn-lg" disabled={pending} onClick={envoyer}>
+          <button type="button" className="btn btn-primary btn-lg" disabled={pending} onClick={() => void envoyer()}>
             {pending ? "Envoi…" : "Valider et envoyer"}
           </button>
         </div>

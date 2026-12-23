@@ -5,13 +5,12 @@ import { ChevronLeft, FileDown } from "lucide-react";
 import { ConfirmSubmit } from "@/components/grilles/ConfirmSubmit";
 import { Badge } from "@/components/Cell";
 import { toneOf } from "@/lib/format";
-import { EffacerBrouillon } from "@/components/grilles/EffacerBrouillon";
 import { SignerFiche } from "@/components/grilles/SignerFiche";
 import { PrintButton } from "@/components/grilles/PrintButton";
 import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { frDate } from "@/lib/format";
-import { CIBLES, ECARTS, REPONSES, sectionsVisibles, SANCTIONS, cleBrouillon, type Cible, type Reponses } from "@/lib/grilles";
+import { CIBLES, ECARTS, REPONSES, sectionsVisibles, SANCTIONS, type Cible, type Reponses } from "@/lib/grilles";
 import { can, ownOnly } from "@/lib/permissions";
 import { estPetrolier, lireStructure, logoReleve } from "@/lib/releves";
 import { signerReleve, supprimerReleve } from "../actions";
@@ -49,7 +48,6 @@ export default async function ReleveePage({ params, searchParams }: PageProps<"/
   return (
     <div className="report">
       <Link href={petrolier ? "/petrole" : "/controles"} className="crumb noprint"><ChevronLeft size={16} /> {petrolier ? "Contrôles pétroliers" : "Contrôles"}</Link>
-      {sp.ok && <EffacerBrouillon cle={cleBrouillon(r.grilleId, r.version)} />}
       {sp.ok && <div className="alert success noprint" role="status">Contrôle enregistré{r.nbEcarts ? ` : ${r.nbEcarts} écart${r.nbEcarts > 1 ? "s" : ""} ajouté${r.nbEcarts > 1 ? "s" : ""} au plan d’actions` : ""}.</div>}
       {societe?.logoId && (
         <div className="reportlogo">
@@ -63,6 +61,7 @@ export default async function ReleveePage({ params, searchParams }: PageProps<"/
           <p className="run-kicker">{r.code ? `${r.code} · ` : ""}{r.categorie}{r.version > 1 ? ` · version ${r.version}` : ""}</p>
           <h1>{r.titre}</h1>
           <p>Le {frDate(r.date)} à {heure}, par {r.auteurNom}</p>
+          {r.recuLe && <p className="muted">Rempli sans réseau, reçu le {r.recuLe.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Indian/Reunion" })}.</p>}
         </div>
         <div className="noprint" style={{ display: "flex", gap: 10 }}>
           {s.fiche && <a className="btn btn-primary" href={`/api/controles/${r.id}/pdf`} target="_blank" rel="noreferrer"><FileDown size={18} /> Fiche {r.code ?? ""} en PDF</a>}
