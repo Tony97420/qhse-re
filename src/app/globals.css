@@ -509,3 +509,41 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
 .dest li.muted { padding: 16px 0; }
 .tablewrap + .more { margin-top: 16px; }
 @media (max-width: 640px) { .confirmer .btn { width: 100%; } }
+
+/* ---------- Planning ---------- */
+.planning-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.jours { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 14px; }
+.jours h2 { margin: 0; }
+.jours h2::first-letter, .tournees h3::first-letter { text-transform: uppercase; }
+.jours form { display: flex; gap: 8px; margin-left: auto; }
+.jours input { min-height: 44px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 12px; background: var(--bg); color: var(--ink); font: inherit; }
+.planning-groupe { margin-top: 28px; }
+.planning-groupe h3 { font-size: 1rem; font-weight: 700; margin: 0 0 8px; }
+.planning td { vertical-align: top; }
+.planning .multi { white-space: pre-line; overflow-wrap: anywhere; }
+.planning .sous { display: block; font-size: 0.8125rem; }
+.planning-lu { margin: 12px 0 20px; }
+.planning-date { max-width: 260px; }
+.planning-groupe > p.muted { margin: -4px 0 10px; }
+.planning-sections { border: 0; padding: 0; margin: 22px 0 0; }
+.planning-sections legend { font-size: 0.875rem; font-weight: 600; padding: 0; margin-bottom: 8px; }
+.planning-noms { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0 28px; }
+.planning-noms li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.planning-noms label > span { display: block; font-size: 0.8125rem; }
+.planning-noms select { min-height: 44px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 1rem; }
+.tournees { margin-bottom: 28px; }
+.tournees h2 { display: flex; align-items: center; gap: 8px; }
+.tournees-jour + .tournees-jour { margin-top: 22px; }
+.tournees h3 { font-size: 1rem; font-weight: 700; margin: 0 0 8px; }
+.tournees ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.tournees li { padding: 14px 18px; }
+.tournees li + li { border-top: 1px solid var(--line); }
+.tournees p { margin: 0; }
+.tournee-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-weight: 600; }
+.tournee-tete b { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+.tournee-tete .muted { font-weight: 400; }
+.tournees .tournee-mission { margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
+.tournees dl { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 10px 0 0; }
+.tournees dt { font-size: 0.8125rem; color: var(--muted); }
+.tournees dd { margin: 0; font-weight: 600; }
+@media (max-width: 640px) { .jours h2 { flex: 1; text-align: center; } .jours form { width: 100%; margin: 0; } .jours input { flex: 1; } }

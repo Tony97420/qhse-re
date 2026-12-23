@@ -1,7 +1,7 @@
 // Menu en 5 entrées : Accueil, Déclarer, Suivre, Conformité, Ressources (+ Réglages en bas).
 // Chaque rubrique regroupe plusieurs écrans, affichés en onglets en haut de page.
 import { MODULES, type ModuleKey } from "./modules";
-import { can, canManageUsers, canSeeJournal, type Area, type Role } from "./permissions";
+import { accesTerrain, can, canManageUsers, canSeeJournal, type Area, type Role } from "./permissions";
 
 export type RubriqueKey = "suivre" | "conformite" | "ressources" | "reglages";
 
@@ -16,6 +16,7 @@ export const RUBRIQUES: Record<RubriqueKey, { label: string; entrees: Entree[] }
       m("actions"),
       m("constats"),
       { href: "/controles", label: "Contrôles", area: "releves" },
+      { href: "/planning", label: "Planning", area: "planning" },
       m("stopwork"),
       m("evenements", "Incidents"),
       m("signalements"),
@@ -45,7 +46,7 @@ export const RUBRIQUES: Record<RubriqueKey, { label: string; entrees: Entree[] }
       { href: "/grilles", label: "Grilles", area: "grilles" },
       { href: "/utilisateurs", label: "Utilisateurs", ok: canManageUsers },
       { href: "/journal", label: "Journal d’activité", ok: canSeeJournal },
-      { href: "/affichage", label: "Écran d’affichage", ok: (r) => r !== "salarie" },
+      { href: "/affichage", label: "Écran d’affichage", ok: (r) => !accesTerrain(r) },
     ],
   },
 };
@@ -53,9 +54,9 @@ export const RUBRIQUES: Record<RubriqueKey, { label: string; entrees: Entree[] }
 export type Onglet = { href: string; label: string; module?: ModuleKey; count?: number; hot?: boolean };
 export type Rubrique = { key: RubriqueKey; label: string; href: string; onglets: Onglet[]; count?: number; hot?: boolean };
 
-/** Rubriques et onglets visibles pour un rôle. Le salarié n’a que « Déclarer » et « Mes déclarations ». */
+/** Rubriques et onglets visibles pour un rôle. Le salarié et le logisticien ont un menu simple, sans rubriques. */
 export function rubriquesPour(role: Role): Rubrique[] {
-  if (role === "salarie") return [];
+  if (accesTerrain(role)) return [];
   return (Object.keys(RUBRIQUES) as RubriqueKey[])
     .map((key) => {
       const onglets = RUBRIQUES[key].entrees

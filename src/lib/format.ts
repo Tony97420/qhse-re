@@ -7,6 +7,13 @@ export function frDate(d: unknown): string {
   return s ? `${s.slice(8)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "";
 }
 
+/** « 2 » ou « 2+1 » (matin et après-midi) deviennent « 2 voyages », « 2+1 voyages » ; le reste est gardé tel quel. */
+export function frVoyages(v: string | null | undefined): string {
+  if (!v || !/^[\d+\s]+V?$/i.test(v)) return v ?? "";
+  const n = v.replace(/V$/i, "").trim();
+  return `${n} voyage${n === "1" ? "" : "s"}`;
+}
+
 /** Nombre de jours entre aujourd’hui (heure locale du serveur) et la date. */
 export function daysFrom(d: unknown): number | null {
   if (!(d instanceof Date)) return null;

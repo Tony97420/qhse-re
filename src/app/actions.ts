@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
 import { DOC_PROCESS_PREFIX, DOC_TYPE_PREFIX, MODULES, isModuleKey, nextVersion, type ModuleKey } from "@/lib/modules";
-import { can, ownOnly } from "@/lib/permissions";
+import { accesTerrain, can, ownOnly } from "@/lib/permissions";
 import { formToData, getRecord, log, repo } from "@/lib/records";
 import { apresAction, constatPour, creerConstat, origineDe, societeDeduite, statutConstat } from "@/lib/plan";
 
@@ -31,7 +31,7 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
   if (!can(ctx.role, id ? "update" : "create", mod)) return { error: "Vous n’avez pas les droits pour cette opération." };
 
   // Le salarié ne remplit que les champs de déclaration (pas le statut ni l’analyse).
-  const allowed = ctx.role === "salarie" ? new Set(def.reporterFields ?? []) : undefined;
+  const allowed = accesTerrain(ctx.role) ? new Set(def.reporterFields ?? []) : undefined;
 
   let parsed;
   try {
@@ -82,7 +82,7 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
     if (mod === "actions") await apresAction(ctx, created.id);
   }
   revalidatePath("/", "layout");
-  redirect(ctx.role === "salarie" && !id ? `/${mod}?ok=1` : `/${mod}/${recordId}?ok=1`);
+  redirect(accesTerrain(ctx.role) && !id ? `/${mod}?ok=1` : `/${mod}/${recordId}?ok=1`);
 }
 
 export async function deleteRecord(modRaw: string, id: string) {

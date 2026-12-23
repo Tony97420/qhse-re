@@ -11,7 +11,7 @@ import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { EN_COURS, candidats, dateHeure, enRetard, etatLecture, tailleLisible } from "@/lib/diffusions";
 import { frDate } from "@/lib/format";
-import { can } from "@/lib/permissions";
+import { accesTerrain, can } from "@/lib/permissions";
 import { emailConfigure } from "@/lib/email";
 import { renvoyerEmails, retirerDiffusion } from "../actions";
 
@@ -28,7 +28,7 @@ export default async function DiffusionPage({ params, searchParams }: PageProps<
   if (!d) notFound();
   const moi = d.destinataires.find((x) => x.userId === ctx.userId);
   const active = d.statut === EN_COURS;
-  const suivi = ctx.role !== "salarie";
+  const suivi = !accesTerrain(ctx.role);
   if (!suivi && (!moi || !active)) notFound();
 
   const peutModifier = active && can(ctx.role, "update", "diffusions");

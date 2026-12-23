@@ -1,4 +1,5 @@
 import "server-only";
+import { accesTerrain } from "./permissions";
 import { prisma } from "./db";
 import type { Ctx } from "./context";
 import { daysFrom, stockAlert } from "./format";
@@ -8,7 +9,7 @@ import { traiterEcheancesEchues } from "./plan";
 export async function dashboardData(ctx: Ctx) {
   const org = { organizationId: ctx.orgId };
   // Les échéances du parc dépassées entrent au plan d’actions.
-  if (ctx.role !== "salarie") await traiterEcheancesEchues(ctx);
+  if (!accesTerrain(ctx.role)) await traiterEcheancesEchues(ctx);
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
   const [lastAccident, actions, sigMonth, risques, equipements, stock, evenements, recentSig] = await Promise.all([

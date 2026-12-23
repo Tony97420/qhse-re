@@ -705,3 +705,31 @@ model DiffusionDestinataire {
   @@unique([diffusionId, userId])
   @@index([organizationId, userId])
 }
+
+/// Une affectation du planning : une personne, un véhicule, une mission, un jour.
+model PlanningLigne {
+  id             String   @id @default(cuid())
+  organizationId String
+  date           DateTime @db.Date
+  /// Onglet du fichier Excel d’origine. Un nouvel import du même onglet remplace ces lignes.
+  section        String
+  activite       String
+  /// Nom tel qu’écrit sur le planning ; userId relie au compte qui verra la tournée.
+  nom            String?
+  userId         String?
+  creneau        String?
+  horaire        String?
+  vehicule       String?
+  remorque       String?
+  mission        String?
+  client         String?
+  voyages        String?
+  consigne       String?
+  ordre          Int      @default(0)
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, date])
+  @@index([organizationId, userId, date])
+}

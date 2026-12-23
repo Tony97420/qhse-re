@@ -7,7 +7,7 @@ import { Badge, DueDate } from "@/components/Cell";
 import { getCtx } from "@/lib/context";
 import { frDate, isoDate } from "@/lib/format";
 import { MODULES, isModuleKey, type ModuleKey } from "@/lib/modules";
-import { can, ownOnly } from "@/lib/permissions";
+import { accesTerrain, can, ownOnly } from "@/lib/permissions";
 import { getRecord, refsFor } from "@/lib/records";
 import { prisma } from "@/lib/db";
 
@@ -28,7 +28,7 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
   const row = isNew ? null : await getRecord(ctx, module, id);
   if (!isNew && !row) notFound();
   if (row && ownOnly(ctx.role, module) && row.createdById !== ctx.userId) notFound();
-  if (row && ctx.role === "salarie" && module === "documents" && row.statut !== "Diffusé") notFound();
+  if (row && accesTerrain(ctx.role) && module === "documents" && row.statut !== "Diffusé") notFound();
 
   const initial: Initial = {};
   for (const f of def.fields) {
@@ -129,7 +129,7 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
         canDelete={!isNew && can(ctx.role, "delete", module)}
         canCreateAction={!isNew && !!def.actionOrigin && can(ctx.role, "create", "actions")}
         canNewVersion={!isNew && module === "documents" && can(ctx.role, "update", module)}
-        restrictToReporter={ctx.role === "salarie" && !!def.reporterFields}
+        restrictToReporter={accesTerrain(ctx.role) && !!def.reporterFields}
         refs={refs}
         saved={!!sp.ok}
         linkedActions={linkedActions.map((a) => ({ id: a.id, titre: a.titre, statut: a.statut ?? "", responsable: a.responsable ?? "", echeance: a.echeance }))}

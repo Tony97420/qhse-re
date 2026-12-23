@@ -15,8 +15,16 @@ export const DEMO_USERS = [
   { email: "admin@demo.qhse.re", name: "Alice Admin", role: "admin" },
   { email: "animateur@demo.qhse.re", name: "Bruno Animateur", role: "animateur" },
   { email: "manager@demo.qhse.re", name: "Chloé Manager", role: "manager" },
+  { email: "logisticien@demo.qhse.re", name: "Laure Logistique", role: "logisticien" },
   { email: "salarie@demo.qhse.re", name: "David Salarié", role: "salarie" },
 ];
+
+async function compteDemo(orgId: string, u: (typeof DEMO_USERS)[number], hash: string) {
+  const id = crypto.randomUUID();
+  await prisma.user.create({ data: { id, email: u.email, name: u.name, emailVerified: true } });
+  await prisma.account.create({ data: { id: crypto.randomUUID(), userId: id, accountId: id, providerId: "credential", password: hash } });
+  await prisma.member.create({ data: { id: crypto.randomUUID(), organizationId: orgId, userId: id, role: u.role, createdAt: new Date() } });
+}
 
 async function main() {
   if ((await prisma.organization.count()) > 0 && !process.env.SEED_FORCE) {
@@ -27,12 +35,7 @@ async function main() {
   }
   const org = await prisma.organization.create({ data: { id: crypto.randomUUID(), name: "Entreprise démo", slug: `demo-${Date.now()}`, createdAt: new Date() } });
   const hash = await hashPassword(DEMO_PASSWORD);
-  for (const u of DEMO_USERS) {
-    const id = crypto.randomUUID();
-    await prisma.user.create({ data: { id, email: u.email, name: u.name, emailVerified: true } });
-    await prisma.account.create({ data: { id: crypto.randomUUID(), userId: id, accountId: id, providerId: "credential", password: hash } });
-    await prisma.member.create({ data: { id: crypto.randomUUID(), organizationId: org.id, userId: id, role: u.role, createdAt: new Date() } });
-  }
+  for (const u of DEMO_USERS) await compteDemo(org.id, u, hash);
   const o = { organizationId: org.id };
   await prisma.risque.createMany({ data: [
     { ...o, unite: "Atelier découpe", danger: "Machines", situation: "Accès à la lame lors du changement d’outil", gravite: 4, probabilite: 3, mesures: "Carter, consignation", responsable: "Chef d’atelier", revision: day(40) },
@@ -94,6 +97,7 @@ async function main() {
 async function complements(orgId: string) {
   await societesEtParc(orgId);
   await diffusionExemple(orgId);
+  await planningExemple(orgId);
   if ((await prisma.constat.count({ where: { organizationId: orgId } })) > 0) return;
   const o = { organizationId: orgId };
   const an = new Date().getFullYear();
@@ -190,6 +194,21 @@ async function diffusionExemple(orgId: string) {
     fichiers: { create: { ...o, fichierId: f.id, nom, taille: contenu.length } },
     destinataires: { create: dest.map((m) => ({ ...o, userId: m.userId, nom: m.user.name })) },
   } });
+}
+
+/** Compte logisticien et planning fictif du jour et du lendemain. */
+async function planningExemple(orgId: string) {
+  const o = { organizationId: orgId };
+  const logisticien = DEMO_USERS.find((u) => u.role === "logisticien")!;
+  if (!(await prisma.user.findUnique({ where: { email: logisticien.email } }))) await compteDemo(orgId, logisticien, await hashPassword(DEMO_PASSWORD));
+  if ((await prisma.planningLigne.count({ where: o })) > 0) return;
+  const david = await prisma.member.findFirst({ where: { ...o, user: { email: "salarie@demo.qhse.re" } }, select: { userId: true } });
+  const base = { ...o, section: "ADR" };
+  await prisma.planningLigne.createMany({ data: [0, 1].flatMap((n) => [
+    { ...base, date: day(n), ordre: 0, activite: "Carburants", nom: "SALARIÉ D", userId: david?.userId, creneau: "Matin", horaire: "05:30", vehicule: "GA-101-AA", remorque: "CT-201-BA", mission: "Station Saint-Denis Centre, puis dépôt du Port", voyages: "2" },
+    { ...base, date: day(n), ordre: 1, activite: "Carburants", nom: "EXEMPLE P", creneau: "Après-midi", horaire: "12:30", vehicule: "GA-101-AA", remorque: "CT-201-BA", mission: "Station Saint-Denis Centre", voyages: "1" },
+    { ...base, date: day(n), ordre: 2, activite: "Aviation", vehicule: "PO-301-CA", mission: "Avitaillement, chauffeur à désigner", client: "Pétrolier partenaire" },
+  ]) });
 }
 
 main().finally(() => prisma.$disconnect());
