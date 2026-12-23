@@ -81,18 +81,26 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
 
-  backup:
-    image: postgres:16
+  # Sauvegarde chaque nuit (3 h à La Réunion) : copie locale + copie chiffrée hors du serveur
+  # si la copie externe est configurée (fichier .env.sauvegarde, rempli par le déploiement GitHub).
+  sauvegarde:
+    build: ./sauvegarde
     restart: unless-stopped
-    depends_on: [db]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env.sauvegarde
+        required: false
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
     volumes:
       - ./backups:/backups
-      - ../scripts/backup.sh:/backup.sh:ro
-    entrypoint: ["sh", "-c", "while true; do sh /backup.sh; sleep 86400; done"]
+      - ./.env:/config/.env
+      - restic_cache:/root/.cache/restic
 
 volumes:
   pgdata:
+  restic_cache:
   caddy_data:

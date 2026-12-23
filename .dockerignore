@@ -8,3 +8,8 @@ test-results
 playwright-report
 e2e/.auth
 .claude
+# Serveur : secrets, sauvegardes et fichiers réels à importer (jamais dans les images)
+deploy/.env
+deploy/.env.*
+deploy/backups
+deploy/import
