@@ -117,7 +117,7 @@ export function EtatAppareil({ utilisateur, coquille = false }: { utilisateur: U
   const voir = coquille ? null : <a href="/hors-connexion">Voir</a>;
   const autres = contenu?.autres ?? [];
   return (
-    <div className="appareil noprint" role="status">
+    <div className="appareil noprint" aria-live="polite">
       {refuses > 0 && (
         <p className="appareil-ligne grave"><TriangleAlert size={18} aria-hidden /><span>{pluriel(refuses, "contrôle refusé", "contrôles refusés")} par le serveur, à corriger.</span>{voir}</p>
       )}
