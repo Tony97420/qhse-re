@@ -651,9 +651,11 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
 .garde p { margin: 0; }
 .appeler { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .side-foot > .navlink { background: none; border: 0; width: 100%; margin-top: 8px; cursor: pointer; font: inherit; }
-.dialogue { border: 0; border-radius: 12px; padding: 24px; width: min(460px, calc(100vw - 32px)); background: var(--bg); color: var(--ink); }
+.dialogue { margin: auto; border: 0; border-radius: 12px; padding: 24px; width: min(460px, calc(100vw - 32px)); background: var(--bg); color: var(--ink); }
 .dialogue::backdrop { background: rgb(0 0 0 / 0.5); }
-.dialogue h2 { margin-top: 0; }
+.dialogue h2 { margin: 0 0 12px; }
+.dialogue b { display: inline; color: inherit; }
+.dialogue p { margin: 0 0 8px; }
 .dialogue-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 @media (max-width: 560px) { .dialogue-actions .btn, .appeler .btn { width: 100%; } .coquille-nom { margin-left: 0; order: 3; flex-basis: 100%; } .coquille-sortir { margin-left: auto; } }
 .coquille-note { margin: -16px 0 32px; }
