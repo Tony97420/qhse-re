@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { after } from "next/server";
+import { avancerAlertes } from "@/lib/alertes";
+import { prisma } from "@/lib/db";
+import { clesPush } from "@/lib/push";
+import { NotificationsDepart } from "@/components/depart/NotificationsDepart";
 import { OctagonX } from "lucide-react";
 import { DueDate } from "@/components/Cell";
 import { DeclarerTiles } from "@/components/DeclarerTiles";
@@ -11,7 +16,7 @@ import { listeALire } from "@/lib/diffusions";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AlertesDepart } from "@/components/depart/AlertesDepart";
 import { CarteDepart } from "@/components/depart/CarteDepart";
-import { alertesDepart, mesDeparts, voitDeparts } from "@/lib/depart";
+import { alertesDepart, estResponsable, mesDeparts, voitDeparts } from "@/lib/depart";
 import { MesTournees } from "@/components/planning/MesTournees";
 import { jourPlanning, mesTournees } from "@/lib/planning";
 import { SignalementFeed } from "@/components/SignalementFeed";
@@ -21,6 +26,9 @@ export const metadata: Metadata = { title: "Tableau de bord" };
 export default async function Dashboard() {
   const ctx = await getCtx();
   const [d, aLire, tournees, departs, alertes] = await Promise.all([dashboardData(ctx), listeALire(ctx), mesTournees(ctx, jourPlanning(), jourPlanning(1)), mesDeparts(ctx), alertesDepart(ctx)]);
+  if (voitDeparts(ctx)) after(() => avancerAlertes(ctx.orgId));
+  // Rappel à l’accueil tant que le responsable n’a aucun téléphone inscrit.
+  const aInscrire = (await estResponsable(ctx)) && (await prisma.abonnementPush.count({ where: { organizationId: ctx.orgId, userId: ctx.userId } })) === 0;
   const full = !accesTerrain(ctx.role);
   const max = Math.max(1, ...d.byOrigin.map(([, n]) => n));
   const maxEv = Math.max(1, ...d.eventsByType.map(([, n]) => n));
@@ -71,6 +79,7 @@ export default async function Dashboard() {
       )}
 
       {voitDeparts(ctx) && <AutoRefresh seconds={60} />}
+      {aInscrire && <NotificationsDepart cle={(await clesPush()).publique} />}
       <AlertesDepart alertes={alertes} />
       <CarteDepart departs={departs} />
 

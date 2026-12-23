@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCtx } from "@/lib/context";
+import { avancerAlertes } from "@/lib/alertes";
 import { prevenirDefaut } from "@/lib/depart-email";
 import { can } from "@/lib/permissions";
 import { log } from "@/lib/records";
@@ -168,7 +169,7 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
     });
   }
 
-  if (b.ecarts.length) after(() => prevenirDefaut(ctx, releve.id));
+  if (b.ecarts.length) after(() => Promise.all([prevenirDefaut(ctx, releve.id), avancerAlertes(ctx.orgId)]));
   revalidatePath("/", "layout");
   // Contrôle fait depuis « Avant le départ » : retour à l’étape suivante.
   const depart = String(fd.get("depart") ?? "").slice(0, 200);

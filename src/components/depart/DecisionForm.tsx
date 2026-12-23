@@ -3,11 +3,11 @@
 import { startTransition, useActionState, useId, useState } from "react";
 import { deciderDepart } from "@/app/(app)/departs/actions";
 
-type Props = { userId: string; cle: string; defauts: number; nom: string };
+type Props = { userId: string; jour: string; cle: string; defauts: number; nom: string };
 
-export function DecisionForm({ userId, cle, defauts, nom }: Props) {
+export function DecisionForm({ userId, jour, cle, defauts, nom }: Props) {
   const [motif, setMotif] = useState("");
-  const [state, action, pending] = useActionState(deciderDepart.bind(null, userId, cle, defauts), undefined);
+  const [state, action, pending] = useActionState(deciderDepart.bind(null, userId, jour, cle, defauts), undefined);
   const id = useId();
   function envoyer(decision: "autorise" | "refuse") {
     const fd = new FormData();

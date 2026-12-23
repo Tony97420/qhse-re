@@ -7,6 +7,7 @@ import { BookOpenCheck, CalendarDays, FileText, Gauge, Inbox, ListChecks, LogOut
 import { Logo } from "./Logo";
 import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
 import { authClient } from "@/lib/auth-client";
+import { desinscrireAppareil } from "./depart/NotificationsDepart";
 
 type Props = {
   rubriques: Rubrique[];
@@ -46,6 +47,8 @@ export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDo
   const fab = peutDeclarer && segs.length <= 1 && !["declarer", "depart", "departs"].includes(segs[0]);
 
   async function signOut() {
+    // Un téléphone partagé ne doit plus recevoir les alertes de la personne qui se déconnecte.
+    await desinscrireAppareil().catch(() => {});
     await authClient.signOut();
     window.location.href = "/connexion";
   }

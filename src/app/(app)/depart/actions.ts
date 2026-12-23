@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { avancerAlertes } from "@/lib/alertes";
 import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { mesDeparts, NIVEAUX } from "@/lib/depart";
@@ -30,7 +31,7 @@ export async function enregistrerHumeur(cle: string, _prev: HumeurState, fd: For
   const { count } = await prisma.humeur.updateMany({ where: { ...qui, niveau: "bien" }, data });
   const deja = count > 0 || (await prisma.humeur.count({ where: qui })) > 0;
   if (!deja) await prisma.humeur.createMany({ data: { ...qui, ...data, nom: ctx.userName }, skipDuplicates: true });
-  if (niveau !== "bien" && (count > 0 || !deja)) after(() => prevenirHumeur(ctx));
+  if (niveau !== "bien" && (count > 0 || !deja)) after(() => Promise.all([prevenirHumeur(ctx), avancerAlertes(ctx.orgId)]));
   revalidatePath("/", "layout");
   redirect(`/depart?${new URLSearchParams({ d: cle })}`);
 }
