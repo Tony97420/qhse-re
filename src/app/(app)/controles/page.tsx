@@ -6,7 +6,8 @@ import { Badge } from "@/components/Cell";
 import { getCtx } from "@/lib/context";
 import { prisma } from "@/lib/db";
 import { frDate } from "@/lib/format";
-import { can, ownOnly } from "@/lib/permissions";
+import { can, ownOnly, peutRemplir } from "@/lib/permissions";
+import { estPetrolier, lireStructure } from "@/lib/releves";
 
 export const metadata: Metadata = { title: "Contrôles et évaluations" };
 
@@ -17,16 +18,19 @@ export default async function ControlesPage({ searchParams }: PageProps<"/contro
   const filtre = String(sp.grille ?? "");
   const ecarts = sp.ecarts === "1";
 
-  const [grilles, releves, vehicules] = await Promise.all([
-    prisma.grille.findMany({ where: { organizationId: ctx.orgId, actif: true }, orderBy: [{ categorie: "asc" }, { titre: "asc" }], select: { id: true, titre: true, code: true, frequence: true, categorie: true } }),
+  // Les contrôles pétroliers de l’auditeur ont leur propre page (/petrole).
+  const petrole = (await prisma.grille.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, structure: true } })).filter((g) => estPetrolier(lireStructure(g.structure))).map((g) => g.id);
+  const [toutes, releves, vehicules] = await Promise.all([
+    prisma.grille.findMany({ where: { organizationId: ctx.orgId, actif: true }, orderBy: [{ categorie: "asc" }, { titre: "asc" }], select: { id: true, titre: true, code: true, frequence: true, categorie: true, structure: true } }),
     prisma.releve.findMany({
-      where: { organizationId: ctx.orgId, ...(ownOnly(ctx.role, "releves") ? { createdById: ctx.userId } : {}), ...(filtre ? { grilleId: filtre } : {}), ...(ecarts ? { nbEcarts: { gt: 0 } } : {}) },
+      where: { organizationId: ctx.orgId, ...(ownOnly(ctx.role, "releves") ? { createdById: ctx.userId } : {}), grilleId: { notIn: petrole, ...(filtre ? { equals: filtre } : {}) }, ...(ecarts ? { nbEcarts: { gt: 0 } } : {}) },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 200,
       select: { id: true, titre: true, code: true, date: true, createdAt: true, tracteurId: true, citerneId: true, evalue: true, auteurNom: true, resultat: true, nbEcarts: true, score: true, scoreMax: true },
     }),
     prisma.vehicule.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, immatriculation: true } }),
   ]);
+  const grilles = toutes.filter((g) => !petrole.includes(g.id) && peutRemplir(ctx.role, lireStructure(g.structure)));
   const immat = new Map(vehicules.map((v) => [v.id, v.immatriculation]));
   const heure = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Indian/Reunion" });
 

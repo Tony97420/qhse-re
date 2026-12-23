@@ -10,8 +10,11 @@ import { lienDepart, quand, vehicules } from "@/components/depart/CarteDepart";
 import { HumeurForm } from "@/components/depart/HumeurForm";
 import { OptionsLieux } from "@/components/trajet/OptionsLieux";
 import { ResultatTrajet } from "@/components/trajet/ResultatTrajet";
+import { EffacerBrouillon } from "@/components/grilles/EffacerBrouillon";
 import { avancerAlertes, cleAlerte } from "@/lib/alertes";
 import { getCtx } from "@/lib/context";
+import { isoDate } from "@/lib/format";
+import { cleBrouillon } from "@/lib/grilles";
 import { prisma } from "@/lib/db";
 import { mesDeparts, responsablesDepart, type PriseDePoste } from "@/lib/depart";
 import { can } from "@/lib/permissions";
@@ -65,6 +68,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
   return (
     <div className="depart">
       {attente && <AutoRefresh seconds={20} />}
+      {un("ok") === "controle" && un("fait") && <EffacerBrouillon cle={cleBrouillon(un("fait"), Number(un("v")), { cle: un("d"), jour: isoDate(jourPlanning()) })} />}
       <h1>Avant le départ</h1>
       {departs.length > 1 && (
         <nav className="depart-choix" aria-label="Choisir le départ">

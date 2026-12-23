@@ -102,6 +102,13 @@ export function Editor({ id, initial, version, used, canEdit, canDelete, created
       <fieldset className="block" disabled={ro}>
         <legend>Déroulé</legend>
         <div className="fields">
+          {s.fiche && (
+            <div className="field full">
+              <label htmlFor="g-rev">Date et indice imprimés sur la fiche PDF</label>
+              <input id="g-rev" maxLength={60} value={s.fiche.revision ?? ""} onChange={(e) => setS({ fiche: { ...s.fiche!, revision: e.target.value || undefined } })} placeholder="15/10/2025 (4)" />
+              <span className="hint">À mettre à jour quand vous modifiez le contenu de la fiche.</span>
+            </div>
+          )}
           <div className="field full">
             <label htmlFor="g-consigne">Consigne à accepter avant de commencer <span className="hint">· facultatif</span></label>
             <textarea id="g-consigne" rows={3} value={s.consigne ?? ""} onChange={(e) => setS({ consigne: e.target.value })} />
@@ -124,6 +131,9 @@ export function Editor({ id, initial, version, used, canEdit, canDelete, created
           </div>
           <label className="check field full">
             <input type="checkbox" checked={s.signature} onChange={(e) => setS({ signature: e.target.checked })} /> Signature obligatoire avant l’envoi
+          </label>
+          <label className="check field full">
+            <input type="checkbox" checked={!!s.encadrement} onChange={(e) => setS({ encadrement: e.target.checked || undefined })} /> Réservée à l’encadrement, invisible pour les salariés
           </label>
         </div>
       </fieldset>
@@ -204,16 +214,34 @@ export function Editor({ id, initial, version, used, canEdit, canDelete, created
                   </div>
                 </div>
                 <details className="more">
-                  <summary>Options{[it.aide && "aide", it.date && "date de validité", it.commentaire === "toujours" && "commentaire", it.condition && "condition", it.facultatif && "facultatif"].filter(Boolean).map((x) => ` · ${x}`).join("")}</summary>
+                  <summary>Options{[it.aide && "aide", it.date && "date de validité", it.commentaire && it.commentaire !== "si_ecart" && "commentaire", it.fige && "sans objet d’office", it.condition && "condition", it.facultatif && "facultatif"].filter(Boolean).map((x) => ` · ${x}`).join("")}</summary>
                   <div className="fields">
                     <div className="field full">
                       <label htmlFor={`ia-${it.id}`}>Aide affichée sous le point</label>
-                      <input id={`ia-${it.id}`} value={it.aide ?? ""} onChange={(e) => setItem(si, ii, { aide: e.target.value || undefined })} />
+                      <textarea id={`ia-${it.id}`} rows={(it.aide?.length ?? 0) > 120 ? 5 : 2} value={it.aide ?? ""} onChange={(e) => setItem(si, ii, { aide: e.target.value || undefined })} />
                     </div>
+                    <div className="field">
+                      <label htmlFor={`ir-${it.id}`}>Numéro, règle d’or ou rubrique</label>
+                      <input id={`ir-${it.id}`} maxLength={80} value={it.repere ?? ""} onChange={(e) => setItem(si, ii, { repere: e.target.value || undefined })} />
+                    </div>
+                    {s.fiche && (
+                      <div className="field">
+                        <label htmlFor={`iq-${it.id}`}>Observation préimprimée</label>
+                        <input id={`iq-${it.id}`} maxLength={400} value={it.precision ?? ""} onChange={(e) => setItem(si, ii, { precision: e.target.value || undefined })} />
+                      </div>
+                    )}
                     {it.type === "conformite" && (
                       <>
                         <label className="check"><input type="checkbox" checked={!!it.date} onChange={(e) => setItem(si, ii, { date: e.target.checked || undefined })} /> Date de validité obligatoire</label>
-                        <label className="check"><input type="checkbox" checked={it.commentaire === "toujours"} onChange={(e) => setItem(si, ii, { commentaire: e.target.checked ? "toujours" : undefined })} /> Commentaire toujours obligatoire</label>
+                        <div className="field">
+                          <label htmlFor={`im-${it.id}`}>Commentaire</label>
+                          <select id={`im-${it.id}`} value={it.commentaire ?? "si_ecart"} onChange={(e) => setItem(si, ii, { commentaire: e.target.value === "si_ecart" ? undefined : (e.target.value as Item["commentaire"]) })}>
+                            <option value="si_ecart">Seulement en cas d’écart</option>
+                            <option value="libre">Possible à chaque fois</option>
+                            <option value="toujours">Toujours obligatoire</option>
+                          </select>
+                        </div>
+                        {s.fiche && <label className="check"><input type="checkbox" checked={!!it.fige} onChange={(e) => setItem(si, ii, { fige: e.target.checked || undefined })} /> Sans objet d’office (imprimé, pas demandé)</label>}
                       </>
                     )}
                     <label className="check"><input type="checkbox" checked={!!it.facultatif} onChange={(e) => setItem(si, ii, { facultatif: e.target.checked || undefined })} /> Facultatif</label>

@@ -2,6 +2,7 @@
 // Les contrôles reprennent ceux de l’application chauffeurs existante ; l’évaluation de conduite
 // reprend la fiche « Module 4 » de Vivo Energy (critères et barème).
 import type { GrilleInput, Item, Section } from "./grilles";
+import { FICHES_PETROLE } from "./bibliotheque-petrole";
 
 const CONSIGNE_CONTROLE =
   "En cas de non-conformité, prévenez votre hiérarchie et menez les actions nécessaires à la sécurité du véhicule, de vous-même et des autres usagers.\nUn commentaire est obligatoire pour chaque élément non conforme.";
@@ -271,4 +272,5 @@ export const BIBLIOTHEQUE: ModeleBibliotheque[] = [
       ],
     },
   },
+  ...FICHES_PETROLE,
 ];

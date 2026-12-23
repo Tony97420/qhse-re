@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { hashPassword } from "better-auth/crypto";
 import { BIBLIOTHEQUE } from "../src/lib/bibliotheque";
+import { FICHES_PETROLE } from "../src/lib/bibliotheque-petrole";
 import { EXIGENCES_DE_BASE } from "../src/lib/veille-base";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
@@ -129,6 +130,9 @@ async function societesEtParc(orgId: string) {
   for (const m of BIBLIOTHEQUE.filter((x) => !deja.has(x.modele))) {
     await prisma.grille.create({ data: { ...o, titre: m.titre, code: m.code, categorie: m.categorie, frequence: m.frequence, cible: m.cible, actif: m.actif, modele: m.modele, structure: m.structure } });
   }
+  // Fiches pétrolières encore en mise au point : remises à jour tant que personne ne les a modifiées (version 1).
+  for (const m of FICHES_PETROLE)
+    await prisma.grille.updateMany({ where: { ...o, modele: m.modele, version: 1 }, data: { titre: m.titre, categorie: m.categorie, structure: m.structure } });
   if ((await prisma.societe.count({ where: o })) > 0) return;
   await prisma.societe.create({ data: { ...o, nom: "Groupe Démo", code: "GD", type: "Groupe", statut: "Active" } });
   const transports = await prisma.societe.create({ data: { ...o, nom: "Transports Démo", code: "TD", type: "Filiale", statut: "Active" } });
