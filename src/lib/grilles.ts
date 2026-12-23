@@ -38,7 +38,15 @@ export const CIBLES = {
 export type Cible = keyof typeof CIBLES;
 
 export const CATEGORIES = ["Contrôle véhicule", "Contrôle de site", "Évaluation", "Visite de sécurité", "Audit", "Inspection", "Autre"] as const;
-export const FREQUENCES = ["Quotidienne", "Hebdomadaire", "Mensuelle", "Trimestrielle", "Annuelle", "Ponctuelle"] as const;
+export const FREQUENCES = ["Quotidienne", "Hebdomadaire", "Mensuelle", "Trimestrielle", "Semestrielle", "Annuelle", "Ponctuelle"] as const;
+
+/** Suite donnée à un point refusé, quand la fiche laisse le choix au contrôleur. */
+export const SANCTIONS = { dernier_chargement: "Dernier chargement accepté", refuse: "Refusé" } as const;
+export type Sanction = keyof typeof SANCTIONS;
+
+/** Mises en page du PDF calquées sur les fiches Excel d’origine. */
+export const FICHES = { safe_to_load: "Safe to Load", safe_to_operate: "Safe to Operate", audit: "Audit opérationnel" } as const;
+export type ModeleFiche = keyof typeof FICHES;
 
 const id = z.string().min(1).max(40);
 const txt = (max: number) => z.string().trim().max(max);
@@ -46,13 +54,22 @@ const txt = (max: number) => z.string().trim().max(max);
 export const itemSchema = z.object({
   id,
   libelle: txt(300).min(1, "Chaque point doit avoir un libellé."),
-  aide: txt(400).optional(),
+  aide: txt(2000).optional(),
+  /** Numéro, règle d’or ou rubrique, tel qu’imprimé sur la fiche d’origine. */
+  repere: txt(80).optional(),
+  /** Observation déjà imprimée sur la fiche d’origine. */
+  precision: txt(400).optional(),
   type: z.enum(Object.keys(ITEM_TYPES) as [ItemType, ...ItemType[]]),
   points: z.number().int().min(1).max(100).optional(),
   date: z.boolean().optional(),
-  commentaire: z.enum(["si_ecart", "toujours"]).optional(),
+  commentaire: z.enum(["si_ecart", "libre", "toujours"]).optional(),
   condition: z.enum(Object.keys(CONDITIONS) as [Condition, ...Condition[]]).optional(),
   facultatif: z.boolean().optional(),
+  /** Sans objet d’office : imprimé sur la fiche, jamais demandé. */
+  fige: z.boolean().optional(),
+  /** En cas d’écart, le contrôleur choisit entre refus et dernier chargement. */
+  sanction: z.literal("derniere_chance").optional(),
+  surligne: z.boolean().optional(),
 });
 export type Item = z.infer<typeof itemSchema>;
 
@@ -60,6 +77,8 @@ export const sectionSchema = z.object({
   id,
   titre: txt(200),
   condition: z.enum(Object.keys(CONDITIONS) as [Condition, ...Condition[]]).optional(),
+  /** Section demandée seulement pour une valeur donnée d’une information de départ. */
+  siEntete: z.object({ champ: id, valeur: txt(120) }).optional(),
   items: z.array(itemSchema).max(200),
 });
 export type Section = z.infer<typeof sectionSchema>;
@@ -70,13 +89,28 @@ export const champSchema = z.object({
   type: z.enum(["texte", "date", "nombre", "choix"]),
   options: z.array(txt(120)).max(30).optional(),
   obligatoire: z.boolean().optional(),
+  aide: txt(200).optional(),
+  /** Propose les noms de l’annuaire pendant la saisie. */
+  annuaire: z.boolean().optional(),
 });
 export type Champ = z.infer<typeof champSchema>;
+
+/** Signature demandée en plus de celle de l’auteur : sur place, ou plus tard depuis le rapport. */
+export const signataireSchema = z.object({ id, libelle: txt(80).min(1), moment: z.enum(["sur_place", "apres"]) });
+export type Signataire = z.infer<typeof signataireSchema>;
 
 export const structureSchema = z.object({
   consigne: txt(2000).optional(),
   reponses: z.array(z.enum(Object.keys(REPONSES) as [Reponse, ...Reponse[]])).min(2).max(4),
   signature: z.boolean(),
+  signatureLibelle: txt(80).optional(),
+  signataires: z.array(signataireSchema).max(6).optional(),
+  /** Réservée à l’encadrement : ni proposée ni ouverte aux comptes de terrain. */
+  encadrement: z.boolean().optional(),
+  typesVehicule: z.array(txt(40)).max(10).optional(),
+  /** Mots du résultat, à la place de « Conforme » et « Non conforme ». */
+  verdicts: z.object({ ok: txt(60).min(1), refus: txt(60).min(1), reserve: txt(60).optional() }).optional(),
+  fiche: z.object({ modele: z.enum(Object.keys(FICHES) as [ModeleFiche, ...ModeleFiche[]]), revision: txt(60).optional(), titre: txt(120).optional(), sousTitre: txt(120).optional() }).optional(),
   entete: z.array(champSchema).max(20),
   sections: z.array(sectionSchema).min(1, "Ajoutez au moins une section.").max(40),
   eliminatoires: z.array(txt(200)).max(20),
@@ -106,6 +140,7 @@ export type ReponseItem = {
   date?: string;
   commentaire?: string;
   photoId?: string;
+  sanction?: Sanction;
   lignes?: Ligne[];
 };
 export type Reponses = Record<string, ReponseItem>;
@@ -118,10 +153,11 @@ export function conditionOk(c: Condition | undefined, vehicules: Equipement[]) {
   return !vehicules.some((v) => v[c] === "Non");
 }
 
-export function sectionsVisibles(s: Structure, vehicules: Equipement[]): Section[] {
+/** Sections et points à remplir. Les points figés de la fiche d’origine n’en font pas partie. */
+export function sectionsVisibles(s: Structure, vehicules: Equipement[], entete: Record<string, string> = {}): Section[] {
   return s.sections
-    .filter((sec) => conditionOk(sec.condition, vehicules))
-    .map((sec) => ({ ...sec, items: sec.items.filter((it) => conditionOk(it.condition, vehicules)) }))
+    .filter((sec) => conditionOk(sec.condition, vehicules) && (!sec.siEntete || entete[sec.siEntete.champ] === sec.siEntete.valeur))
+    .map((sec) => ({ ...sec, items: sec.items.filter((it) => !it.fige && conditionOk(it.condition, vehicules)) }))
     .filter((sec) => sec.items.length > 0);
 }
 
@@ -148,6 +184,7 @@ export function erreurItem(it: Item, rep: ReponseItem | undefined): string | nul
       if (!rep?.r) return opt ? null : "Choisissez une réponse.";
       const ecart = ECARTS.includes(rep.r);
       if ((ecart || it.commentaire === "toujours") && !rep.commentaire?.trim()) return ecart ? "Un commentaire est obligatoire en cas d’écart." : "Le commentaire est obligatoire.";
+      if (it.sanction && ecart && !rep.sanction) return "Choisissez la suite : dernier chargement ou refus.";
       if (it.date && rep.r !== "sans_objet") {
         if (!rep.date) return "La date de validité est obligatoire.";
         if (rep.r === "conforme" && rep.date < today()) return "Date dépassée : l’élément ne peut pas être conforme.";
@@ -174,6 +211,16 @@ export function erreurItem(it: Item, rep: ReponseItem | undefined): string | nul
       return null;
     }
   }
+}
+
+/** Un porteur citerne est contrôlé seul : la citerne n’est demandée qu’avec un tracteur. */
+export function citerneRequise(cible: string, typeVehicule: string | undefined) {
+  return cible === "tracteur_citerne" && typeVehicule !== "Porteur";
+}
+
+/** Brouillon gardé sur l’appareil, effacé une fois le contrôle reçu par le serveur. */
+export function cleBrouillon(grilleId: string, version: number) {
+  return `qhse-releve-${grilleId}-v${version}`;
 }
 
 export type Bilan = {
@@ -205,7 +252,10 @@ export function bilan(s: Structure, sections: Section[], reps: Reponses, elimina
   if (elimine) resultat = "Éliminé";
   else if (notation && s.bareme.length) resultat = [...s.bareme].sort((a, b) => a.min - b.min).filter((b) => (pourcentage ?? 0) >= b.min).pop()?.libelle ?? "";
   else if (notation) resultat = `${pourcentage} %`;
-  else resultat = ecarts.length ? "Non conforme" : "Conforme";
+  else if (s.verdicts) {
+    const reserve = s.verdicts.reserve && ecarts.every((e) => e.item.sanction && e.rep.sanction === "dernier_chargement");
+    resultat = !ecarts.length ? s.verdicts.ok : reserve ? s.verdicts.reserve! : s.verdicts.refus;
+  } else resultat = ecarts.length ? "Non conforme" : "Conforme";
   return { ecarts, score: notation ? score : null, scoreMax: notation ? max : null, pourcentage, resultat, elimine };
 }
 

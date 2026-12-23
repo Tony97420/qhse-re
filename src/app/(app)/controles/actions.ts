@@ -7,10 +7,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCtx } from "@/lib/context";
 import { prevenirDefaut } from "@/lib/depart-email";
-import { can } from "@/lib/permissions";
+import { can, ownOnly, peutRemplir } from "@/lib/permissions";
 import { log } from "@/lib/records";
-import { bilan, erreurItem, sectionsVisibles, REPONSES, type Reponses } from "@/lib/grilles";
-import { frJour, getGrille } from "@/lib/releves";
+import { bilan, citerneRequise, erreurItem, sectionsVisibles, REPONSES, SANCTIONS, type Reponses, type Sanction } from "@/lib/grilles";
+import { figerIdentite, frJour, getGrille, lireStructure } from "@/lib/releves";
 import { categorieGrille, creerConstat } from "@/lib/plan";
 
 export type SubmitState = { error?: string } | undefined;
@@ -32,12 +32,15 @@ const payloadSchema = z.object({
       date: z.string().max(10).optional(),
       commentaire: z.string().max(2000).optional(),
       lignes: z.array(ligne).max(50).optional(),
+      sanction: z.enum(Object.keys(SANCTIONS) as [Sanction, ...Sanction[]]).optional(),
     }),
   ),
   eliminatoires: z.array(z.string().max(200)).max(20),
   commentaire: z.string().max(4000).optional(),
   signature: z.string().max(400_000).optional(),
+  signatures: z.array(z.object({ id: z.string().max(40), image: z.string().max(400_000).optional(), motif: z.string().trim().max(300).optional() })).max(6).optional(),
 });
+const PNG = "data:image/png;base64,";
 
 const MAX_PHOTO = 8 * 1024 * 1024;
 
@@ -55,6 +58,7 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   const g = await getGrille(ctx, p.grilleId);
   if (!g || !g.actif) return { error: "Cette grille n’existe plus ou a été archivée." };
   const s = g.structure;
+  if (!peutRemplir(ctx.role, s)) return { error: "Cette grille est réservée à l’encadrement." };
 
   // Tout ce qui est référencé doit appartenir à l’entreprise.
   const ids = [...new Set([p.tracteurId, p.citerneId].filter((x): x is string => !!x))]; // un porteur est les deux à la fois
@@ -63,14 +67,18 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   if (p.siteId && !(await prisma.site.findFirst({ where: { id: p.siteId, organizationId: ctx.orgId } }))) return { error: "Site introuvable." };
 
   const errs: string[] = [];
-  if (g.cible === "tracteur_citerne" && (!p.tracteurId || !p.citerneId)) errs.push("Choisissez le tracteur et la citerne.");
+  const porteur = vehicules.find((v) => v.id === p.tracteurId);
+  if (g.cible === "tracteur_citerne" && (!p.tracteurId || (citerneRequise(g.cible, porteur?.type) && !p.citerneId))) errs.push("Choisissez le tracteur et la citerne.");
   if (g.cible === "vehicule" && !p.tracteurId) errs.push("Choisissez le véhicule.");
+  if (g.cible === "vehicule" && porteur && s.typesVehicule?.length && !s.typesVehicule.includes(porteur.type)) errs.push(`Cette grille concerne : ${s.typesVehicule.join(", ")}.`);
   if (g.cible === "site" && !p.siteId) errs.push("Choisissez le site.");
   if (g.cible === "personne" && !p.evalue) errs.push("Indiquez la personne évaluée.");
   for (const c of s.entete) if (c.obligatoire && !p.entete[c.id]?.trim()) errs.push(`« ${c.libelle} » est obligatoire.`);
-  if (s.signature && !p.signature?.startsWith("data:image/png;base64,")) errs.push("La signature est obligatoire.");
+  if (s.signature && !p.signature?.startsWith(PNG)) errs.push("La signature est obligatoire.");
+  const surPlace = (s.signataires ?? []).filter((x) => x.moment === "sur_place").map((x) => ({ ...x, recu: p.signatures?.find((y) => y.id === x.id) }));
+  for (const x of surPlace) if (!x.recu?.image?.startsWith(PNG) && !x.recu?.motif) errs.push(`${x.libelle} : signature ou motif d’absence obligatoire.`);
 
-  const sections = sectionsVisibles(s, vehicules);
+  const sections = sectionsVisibles(s, vehicules, p.entete);
   const reps = p.reponses as Reponses;
   for (const sec of sections)
     for (const it of sec.items) {
@@ -98,6 +106,7 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   const date = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   const objet = [...new Set([vehicules.find((v) => v.id === p.tracteurId)?.immatriculation, vehicules.find((v) => v.id === p.citerneId)?.immatriculation, p.evalue])].filter(Boolean).join(" + ");
 
+  const chauffeur = p.entete.chauffeur?.trim() || null;
   const releve = await prisma.releve.create({
     data: {
       organizationId: ctx.orgId,
@@ -111,8 +120,8 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
       siteId: p.siteId || null,
       tracteurId: p.tracteurId || null,
       citerneId: p.citerneId || null,
-      evalue: p.evalue || null,
-      entete: p.entete,
+      evalue: p.evalue || chauffeur,
+      entete: s.fiche ? await figerIdentite(ctx, p.entete, vehicules, p) : p.entete,
       reponses: reps,
       eliminatoires: elims,
       nbEcarts: b.ecarts.length,
@@ -126,6 +135,15 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
       createdById: ctx.userId,
     },
   });
+  if (surPlace.length)
+    await prisma.releveSignature.createMany({
+      data: surPlace.map((x) => ({
+        organizationId: ctx.orgId, releveId: releve.id, signataire: x.id, libelle: x.libelle, createdById: ctx.userId,
+        nom: (x.id === "chauffeur" && chauffeur) || x.libelle,
+        image: x.recu?.image?.startsWith(PNG) ? x.recu.image : null,
+        motif: x.recu?.image?.startsWith(PNG) ? null : x.recu?.motif ?? null,
+      })),
+    });
   await log(ctx, "releves", releve.id, "création", `${g.titre}${objet ? ` · ${objet}` : ""} · ${b.resultat}`);
 
   // Un relevé avec écarts devient un constat ; chaque écart, une action corrective.
@@ -175,11 +193,32 @@ export async function soumettreReleve(_prev: SubmitState, fd: FormData): Promise
   redirect(depart ? `/depart?${new URLSearchParams({ d: depart, ok: "controle" })}` : `/controles/${releve.id}?ok=1`);
 }
 
+/** Signature ajoutée après coup (Responsable HSE, Direction), au nom du compte connecté. */
+export async function signerReleve(id: string, signataire: string, _prev: SubmitState, fd: FormData): Promise<SubmitState> {
+  const ctx = await getCtx();
+  if (!can(ctx.role, "update", "releves")) return { error: "Vous n’avez pas les droits pour signer ce contrôle." };
+  const r = await prisma.releve.findFirst({ where: { id, organizationId: ctx.orgId } });
+  if (!r || (ownOnly(ctx.role, "releves") && r.createdById !== ctx.userId)) return { error: "Contrôle introuvable." };
+  const qui = lireStructure(r.structure).signataires?.find((x) => x.id === signataire && x.moment === "apres");
+  if (!qui) return { error: "Cette signature n’est pas prévue sur la fiche." };
+  const image = String(fd.get("signature") ?? "");
+  if (!image.startsWith(PNG) || image.length > 400_000) return { error: "Signez dans le cadre." };
+  // L’index unique empêche de remplacer une signature déjà posée.
+  const { count } = await prisma.releveSignature.createMany({
+    data: [{ organizationId: ctx.orgId, releveId: id, signataire, libelle: qui.libelle, nom: ctx.userName, image, createdById: ctx.userId }],
+    skipDuplicates: true,
+  });
+  if (!count) return { error: "Ce contrôle est déjà signé." };
+  await log(ctx, "releves", id, "modification", qui.libelle);
+  revalidatePath(`/controles/${id}`);
+}
+
 export async function supprimerReleve(id: string) {
   const ctx = await getCtx();
   if (!can(ctx.role, "delete", "releves")) throw new Error("Droits insuffisants");
   const r = await prisma.releve.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!r) return;
+  await prisma.releveSignature.deleteMany({ where: { releveId: id, organizationId: ctx.orgId } });
   await prisma.releve.deleteMany({ where: { id, organizationId: ctx.orgId } });
   await log(ctx, "releves", id, "suppression", r.titre);
   revalidatePath("/", "layout");

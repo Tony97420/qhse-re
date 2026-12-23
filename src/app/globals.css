@@ -283,6 +283,8 @@ td a.rowlink:hover { text-decoration: underline; }
 .run-objet { margin: 2px 0 0; font-weight: 600; color: var(--ink); }
 .run-count { display: flex; justify-content: space-between; gap: 12px; font-size: 0.875rem; color: var(--muted); margin: 10px 0 6px; font-weight: 500; }
 .run-item { font-size: 1.5rem; min-height: 2.3em; }
+.run-aide { white-space: pre-line; max-width: 70ch; }
+.repere { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
 .run-body { display: grid; gap: 16px; margin-top: 20px; }
 .progress { height: 6px; background: var(--surface); border-radius: 999px; overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--ink); transform-origin: left; transition: transform 240ms var(--ease-out); }
