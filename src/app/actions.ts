@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCtx } from "@/lib/context";
+import { prisma } from "@/lib/db";
 import { DOC_PROCESS_PREFIX, DOC_TYPE_PREFIX, MODULES, isModuleKey, nextVersion, type ModuleKey } from "@/lib/modules";
 import { accesTerrain, can, ownOnly } from "@/lib/permissions";
 import { formToData, getRecord, log, repo } from "@/lib/records";
@@ -39,8 +40,28 @@ export async function saveRecord(modRaw: string, id: string | null, _prev: FormS
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erreur à l’enregistrement du fichier." };
   }
-  const { data, errors } = parsed;
+  const { data, errors, virtuels } = parsed;
   if (errors.length) return { error: errors.join(" ") };
+
+  // Action : la catégorie est celle de son constat. Sans constat choisi, on en crée un de cette catégorie.
+  if (mod === "actions") {
+    const categorie = virtuels.categorie;
+    if (!data.constatId) {
+      if (!categorie) return { error: "Choisissez une catégorie (ou un constat existant)." };
+      const constat = await creerConstat(ctx.orgId, {
+        date: today(),
+        categorie,
+        description: String(data.titre ?? ""),
+        declarant: ctx.userName,
+        statut: "Ouvert",
+        createdById: ctx.userId,
+      });
+      data.constatId = constat.id;
+      await log(ctx, "constats", constat.id, "création", `${categorie} ${constat.numero} (depuis une action)`);
+    } else if (categorie && can(ctx.role, "update", "constats")) {
+      await prisma.constat.updateMany({ where: { id: String(data.constatId), organizationId: ctx.orgId, NOT: { categorie } }, data: { categorie } });
+    }
+  }
 
   // Société : celle choisie, sinon celle du véhicule ou du site.
   if (def.fields.some((f) => f.key === "societeId") && !data.societeId && (data.vehiculeId || data.siteId)) {

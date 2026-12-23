@@ -43,6 +43,11 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
   const sp0 = await searchParams;
   // Préremplissage depuis un lien (ex. stop work depuis un véhicule).
   if (isNew) for (const f of def.fields) if (f.type === "ref" && typeof sp0[f.key] === "string") initial[f.key] = String(sp0[f.key]);
+  // Action : la catégorie affichée est celle de son constat.
+  if (module === "actions" && initial.constatId) {
+    const c = await prisma.constat.findFirst({ where: { id: initial.constatId, organizationId: ctx.orgId }, select: { categorie: true } });
+    initial.categorie = c?.categorie ?? "";
+  }
   const refs = await refsFor(ctx, def, row ? [row] : [initial]);
 
   const fileIds = def.fields.filter((f) => f.type === "photo" || f.type === "file").map((f) => initial[f.key]).filter(Boolean);
@@ -99,8 +104,16 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/[
     ) : null;
 
   // Annuaire proposé dans les champs de noms.
+  // Annuaire + comptes de l’entreprise, sans doublon.
   const personnes = def.fields.some((f) => f.suggest)
-    ? (await prisma.personne.findMany({ where: { organizationId: ctx.orgId, OR: [{ statut: null }, { statut: { not: "Parti" } }] }, select: { nom: true }, orderBy: { nom: "asc" } })).map((x) => x.nom)
+    ? [
+        ...new Set([
+          ...(await prisma.personne.findMany({ where: { organizationId: ctx.orgId, OR: [{ statut: null }, { statut: { not: "Parti" } }] }, select: { nom: true } })).map((x) => x.nom),
+          ...(await prisma.member.findMany({ where: { organizationId: ctx.orgId }, select: { user: { select: { name: true } } } })).map((m) => m.user.name),
+        ]),
+      ]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "fr"))
     : [];
   // Échéances d’un véhicule.
   const echeances =
