@@ -41,7 +41,7 @@ export const CATEGORIES = ["Contrôle véhicule", "Contrôle de site", "Évaluat
 export const FREQUENCES = ["Quotidienne", "Hebdomadaire", "Mensuelle", "Trimestrielle", "Semestrielle", "Annuelle", "Ponctuelle"] as const;
 
 /** Suite donnée à un point refusé, quand la fiche laisse le choix au contrôleur. */
-export const SANCTIONS = { dernier_chargement: "Dernier chargement accepté", refuse: "Refusé" } as const;
+export const SANCTIONS = { dernier_chargement: "Dernier chargement", refuse: "Refusé" } as const;
 export type Sanction = keyof typeof SANCTIONS;
 
 /** Mises en page du PDF calquées sur les fiches Excel d’origine. */

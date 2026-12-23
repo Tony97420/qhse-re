@@ -53,7 +53,7 @@ test("Safe to Load : dernier chargement, signatures, PDF, puis signature du resp
   await visibilite.getByRole("radio", { name: "Non conforme" }).click();
   await visibilite.getByLabel(/Commentaire/).fill("Balai d’essuie-glace usé");
   await expect(page.getByText("20 sur 21 renseignés")).toBeVisible();
-  await visibilite.getByRole("radio", { name: "Dernier chargement accepté" }).click();
+  await visibilite.getByRole("radio", { name: "Dernier chargement", exact: true }).click();
   await page.getByRole("button", { name: "Terminer" }).click();
   await expect(page.locator(".recap")).toContainText("Accepté, dernier chargement");
 
