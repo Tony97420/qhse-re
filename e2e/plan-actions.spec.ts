@@ -46,6 +46,8 @@ test("constat coté, action ajoutée puis clôturée : le constat se clôture", 
   await expect(page.getByLabel("Origine")).toHaveValue("Contrôle");
   await expect(page.getByRole("link", { name: /Safe To Load/ })).toBeVisible();
   await page.locator("#f-titre").fill(`Remplacer le flexible ${desc}`);
+  // Nom hors annuaire : « Autre nom… » passe en saisie libre.
+  await page.getByLabel("Responsable", { exact: true }).selectOption("Autre nom…");
   await page.getByLabel("Responsable", { exact: true }).fill("Atelier");
   await page.getByLabel("État").selectOption("Clôturée");
   await page.getByRole("button", { name: "Enregistrer" }).click();

@@ -67,9 +67,16 @@ export async function storeFile(ctx: Ctx, file: File, max: number, imagesOnly: b
 /** Transforme le formulaire en données Prisma selon la description du module. */
 export async function formToData(ctx: Ctx, def: ModuleDef, fd: FormData, allowed?: Set<string>) {
   const data: Record<string, unknown> = {};
+  const virtuels: Record<string, string> = {};
   const errors: string[] = [];
   for (const f of def.fields) {
     if (allowed && !allowed.has(f.key)) continue;
+    if (f.virtual) {
+      const raw = String(fd.get(f.key) ?? "").trim();
+      if (raw && f.options && !f.options.includes(raw)) errors.push(`Valeur invalide pour « ${f.label} ».`);
+      else if (raw) virtuels[f.key] = raw;
+      continue;
+    }
     if (f.type === "readonly") continue;
     if (f.type === "photo" || f.type === "file") {
       const file = fd.get(f.key);
@@ -106,7 +113,7 @@ export async function formToData(ctx: Ctx, def: ModuleDef, fd: FormData, allowed
       data[f.key] = raw || (f.required ? "" : null);
     }
   }
-  return { data, errors };
+  return { data, errors, virtuels };
 }
 
 export type RefOption = { id: string; label: string };

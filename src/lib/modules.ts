@@ -19,6 +19,10 @@ export type Field = {
   section?: string;
   /** Propose les noms de l’annuaire (référentiel Personnes) pendant la saisie. */
   suggest?: "personnes";
+  /** Liste de choix présentée par groupes (intertitres dans la liste déroulante). */
+  groups?: Record<string, readonly string[]>;
+  /** Champ du formulaire qui n’est pas une colonne du module (traité par l’action serveur). */
+  virtual?: boolean;
 };
 
 export type ModuleKey =
@@ -307,7 +311,8 @@ export const MODULES: Record<ModuleKey, ModuleDef> = {
     statusField: "statut",
     fields: [
       { key: "titre", label: "Action", type: "text", required: true, full: true },
-      { key: "constatId", label: "Constat", type: "ref", ref: "constats", full: true },
+      { key: "constatId", label: "Constat", type: "ref", ref: "constats", full: true, hint: "Laisser vide pour en créer un avec la catégorie choisie" },
+      { key: "categorie", label: "Catégorie", type: "select", options: CATEGORIES, groups: FAMILLES_CATEGORIE, virtual: true, hint: "Celle du constat" },
       { key: "type", label: "Type d’action", type: "select", options: ["Corrective", "Préventive", "Curative"] },
       { key: "origine", label: "Origine", type: "select", options: ["DUER", "Situation dangereuse", "Accident", "Contrôle", "Stop work", "Audit", "Non-conformité", "Plan de prévention", "Veille réglementaire", "Autre"] },
       { key: "reference", label: "Référence liée", type: "text" },

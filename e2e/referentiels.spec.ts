@@ -40,11 +40,24 @@ test("échéances du parc : alerte, action créée pour un retard, liste sur la 
   await expect(page.getByRole("link", { name: "Visite technique" })).toBeVisible();
 });
 
-test("annuaire : les noms sont proposés dans le champ responsable", async ({ page }) => {
+test("nouvelle action : catégorie et responsable choisis dans des listes", async ({ page }) => {
   await login(page, "animateur");
   await page.goto("/personnes");
   await expect(page.getByRole("link", { name: "Émilie Atelier" })).toBeVisible();
   await page.goto("/actions/nouveau");
-  await expect(page.getByLabel("Responsable", { exact: true })).toHaveAttribute("list", "dl-personnes");
-  await expect(page.locator("#dl-personnes option[value='Émilie Atelier']")).toHaveCount(1);
+  const titre = `Purger le réservoir ${test.info().project.name} ${Date.now()}`;
+  await page.locator("#f-titre").fill(titre);
+  await page.getByLabel(/^Catégorie/).selectOption("Contrôle véhicule");
+  // Annuaire et comptes de l’entreprise dans la même liste.
+  const resp = page.getByLabel("Responsable", { exact: true });
+  await expect(resp.locator("option", { hasText: "Émilie Atelier" })).toHaveCount(1);
+  await expect(resp.locator("option", { hasText: "Chloé Manager" })).toHaveCount(1);
+  await resp.selectOption("Émilie Atelier");
+  await shot(page, "action-nouvelle");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByRole("status")).toContainText("Enregistré");
+  // Sans constat choisi, un constat de cette catégorie est créé et rattaché.
+  await expect(page.getByLabel(/^Catégorie/)).toHaveValue("Contrôle véhicule");
+  await expect(page.getByLabel("Responsable", { exact: true })).toHaveValue("Émilie Atelier");
+  await expect(page.locator("#f-constatId")).not.toHaveValue("");
 });

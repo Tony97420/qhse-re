@@ -11,6 +11,8 @@ import type { RefOption } from "@/lib/records";
 
 export type Initial = Record<string, string>;
 
+const AUTRE = "__autre__";
+
 type Props = {
   module: ModuleKey;
   id: string | null;
@@ -51,6 +53,7 @@ export function RecordForm(p: Props) {
   const [preview, setPreview] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+  const [libre, setLibre] = useState<Record<string, boolean>>({});
 
   const visible = def.fields.filter((f) => {
     if (p.restrictToReporter) return def.reporterFields!.includes(f.key) || (f.key === def.statusField && p.id);
@@ -90,7 +93,13 @@ export function RecordForm(p: Props) {
       control = (
         <select id={id} name={f.key} value={v} onChange={(e) => set(f.key, e.target.value)} required={f.required} disabled={disabled}>
           <option value="">{f.required ? "Choisir…" : "—"}</option>
-          {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
+          {f.groups
+            ? Object.entries(f.groups).map(([g, opts]) => (
+                <optgroup key={g} label={g}>
+                  {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                </optgroup>
+              ))
+            : f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       );
       if (p.restrictToReporter && p.id && f.key === def.statusField) control = <div><Badge value={v} /></div>;
@@ -149,11 +158,34 @@ export function RecordForm(p: Props) {
           )}
         </>
       );
+    } else if (f.suggest && p.personnes?.length && !libre[f.key]) {
+      // Choix dans l’annuaire ; « Autre nom… » passe en saisie libre.
+      const noms = v && !p.personnes.includes(v) ? [v, ...p.personnes] : p.personnes;
+      control = (
+        <select
+          id={id}
+          name={f.key}
+          value={v}
+          onChange={(e) => {
+            if (e.target.value === AUTRE) {
+              setLibre((s) => ({ ...s, [f.key]: true }));
+              set(f.key, "");
+            } else set(f.key, e.target.value);
+          }}
+          required={f.required}
+          disabled={disabled}
+        >
+          <option value="">{f.required ? "Choisir…" : "—"}</option>
+          {noms.map((n) => <option key={n} value={n}>{n}</option>)}
+          <option value={AUTRE}>Autre nom…</option>
+        </select>
+      );
     } else {
       control = (
         <input
           id={id}
           name={f.key}
+          autoFocus={!!libre[f.key]}
           list={f.suggest && p.personnes?.length ? "dl-personnes" : undefined}
           autoComplete={f.suggest ? "off" : undefined}
           type={f.type === "int" ? "number" : f.type}
