@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { login, openNav } from "./helpers";
+import { login } from "./helpers";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/captures/${name}-${test.info().project.name}.png`, fullPage: true });
 
@@ -12,9 +12,8 @@ async function verifier(page: Page, destination: string) {
 
 test("le chauffeur vérifie son itinéraire et la météo, puis le confirme", async ({ page }) => {
   await login(page, "salarie");
-  await openNav(page);
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Avant le départ" }).click();
-  await page.getByRole("link", { name: "Vérifier un autre trajet" }).click();
+  await page.goto("/declarer");
+  await page.getByRole("navigation", { name: "Actions terrain" }).getByRole("link", { name: /Route et météo/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Itinéraire et météo");
   await expect(page.getByLabel("Départ", { exact: true }).locator("option:checked")).toHaveText("Dépôt du Port");
 

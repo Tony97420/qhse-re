@@ -20,7 +20,8 @@ async function signer(page: Page) {
 
 test("contrôle quotidien pas à pas par un chauffeur, l’écart part au plan d’actions", async ({ page, browser }) => {
   await login(page, "salarie");
-  await page.locator(".terrain").getByRole("link", { name: /Faire un contrôle/ }).click();
+  await page.goto("/declarer");
+  await page.getByRole("navigation", { name: "Actions terrain" }).getByRole("link", { name: /Faire un contrôle/ }).click();
   await page.getByRole("link", { name: /Contrôle quotidien tracteur et citerne/ }).click();
 
   await page.getByLabel("Tracteur").selectOption({ label: "GA-101-AA · Tracteur" });
@@ -77,7 +78,8 @@ test("contrôle quotidien pas à pas par un chauffeur, l’écart part au plan d
 
 test("stop work en deux gestes, alerte immédiate sur le tableau de bord du manager", async ({ page, browser }) => {
   await login(page, "salarie");
-  await page.locator(".terrain").getByRole("link", { name: /Stop work/ }).click();
+  await page.goto("/declarer");
+  await page.getByRole("navigation", { name: "Actions terrain" }).getByRole("link", { name: /Stop work/ }).click();
   const lieu = `Quai 3 ${test.info().project.name} ${Date.now()}`;
   await page.getByLabel(/^Où/).fill(lieu);
   await page.getByLabel(/^Pourquoi/).selectOption("Fuite ou odeur de produit");
@@ -164,7 +166,8 @@ test("créer une grille sans développement, puis la remplir", async ({ page }) 
 
 test("fiche d’incident élargie par un salarié, sans accès à l’administration", async ({ page }) => {
   await login(page, "salarie");
-  await page.locator(".terrain").getByRole("link", { name: /Fiche d’incident/ }).click();
+  await page.goto("/declarer");
+  await page.getByRole("navigation", { name: "Actions terrain" }).getByRole("link", { name: /Fiche d’incident/ }).click();
   await expect(page.getByLabel("Analyse des causes")).toHaveCount(0);
   await page.getByLabel(/^Type/).selectOption("Déversement");
   await page.getByLabel("Heure").fill("14:30");

@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { aDemander, dernierPrevu, type Periodique } from "./calendrier-controles";
 import type { Ctx } from "./context";
 import { prisma } from "./db";
 import { isoDate } from "./format";
@@ -12,7 +13,7 @@ import { lireStructure } from "./releves";
 
 /**
  * Avant le départ : pour chaque véhicule prévu au planning, le chauffeur indique son humeur, fait les contrôles
- * dus (quotidien, hebdomadaire, mensuel), puis vérifie la route et la météo.
+ * dus (quotidien, et l’hebdomadaire ou le mensuel aux jours de `calendrier-controles`), puis vérifie la route et la météo.
  * Rien ne bloque l’application : un défaut ou un retard alerte les responsables, qui décident.
  */
 const HEURE = 3_600_000;
@@ -118,14 +119,14 @@ export async function prisesDePoste(orgId: string, jours: Date[], userId?: strin
 
   const chauffeurs = [...new Set([...groupes.values()].map((g) => g[0].userId!))];
   const premier = jours.reduce((a, b) => (b < a ? b : a));
-  const lundi = (d: Date) => plusJours(d, -((d.getUTCDay() + 6) % 7));
-  const mois = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
-  const depuis = new Date(Math.min(instant(lundi(premier)).getTime(), instant(mois(premier)).getTime(), instant(premier).getTime() - AVANCE));
+  /** Un contrôle périodique compte à partir de la veille au soir du jour prévu. */
+  const duDepuis = (f: Periodique, d: Date) => new Date(instant(dernierPrevu(f, d)).getTime() - AVANCE);
+  const depuis = new Date(Math.min(duDepuis("Hebdomadaire", premier).getTime(), duDepuis("Mensuelle", premier).getTime()));
 
   const [grilles, flotte, fiches, humeurs] = await Promise.all([
     prisma.grille.findMany({
       where: { ...org, actif: true, categorie: "Contrôle véhicule", frequence: { in: ["Quotidienne", "Hebdomadaire", "Mensuelle"] }, cible: { in: ["tracteur_citerne", "vehicule"] } },
-      select: { id: true, titre: true, frequence: true, cible: true },
+      select: { id: true, titre: true, frequence: true, cible: true, createdAt: true },
     }),
     prisma.vehicule.findMany({ where: org, select: { id: true, immatriculation: true, type: true } }),
     prisma.depart.findMany({ where: { ...quand, userId: { in: chauffeurs } } }),
@@ -163,21 +164,31 @@ export async function prisesDePoste(orgId: string, jours: Date[], userId?: strin
     const ouvertureLe = new Date(Math.min(instant(date).getTime(), premiere.limite.getTime() - AVANCE));
     const fin = instant(plusJours(date, 1));
 
-    const controles: Controle[] = grilles
-      .filter((x) => {
-        if (!v && x.frequence !== "Quotidienne") return false;
-        if (x.cible === "vehicule") return true;
-        return (!v || ["Tracteur", "Porteur"].includes(v.type)) && (!r || ["Citerne", "Semi-remorque", "Porteur"].includes(r.type));
-      })
+    const applicables = grilles.filter((x) => {
+      if (!v && x.frequence !== "Quotidienne") return false;
+      if (x.cible === "vehicule") return true;
+      return (!v || ["Tracteur", "Porteur"].includes(v.type)) && (!r || ["Citerne", "Semi-remorque", "Porteur"].includes(r.type));
+    });
+    const avecCiterne = (x: { cible: string }) => x.cible === "tracteur_citerne" && !!r;
+    /** Hebdomadaire et mensuel : une fois par véhicule, par n’importe qui. */
+    const surVehicule = (x: (typeof grilles)[number], debut: Date) =>
+      releves.filter((y) => y.grilleId === x.id && y.createdAt >= debut && y.createdAt < fin && y.tracteurId === v!.id && (!avecCiterne(x) || y.citerneId === r!.id));
+    // Ce qui était encore attendu à l’ouverture : le choix du jour ne change pas une fois le contrôle fait.
+    const attendus = (["Hebdomadaire", "Mensuelle"] as const).filter((f) =>
+      applicables.some((x) =>
+        x.frequence === f &&
+        // Les jours prévus avant la création de la grille ne sont pas réclamés.
+        instant(plusJours(dernierPrevu(f, date), 1)) > x.createdAt &&
+        !surVehicule(x, duDepuis(f, date)).some((y) => y.createdAt < ouvertureLe)));
+    const periodique = aDemander(date, attendus);
+
+    const controles: Controle[] = applicables
+      .filter((x) => x.frequence === "Quotidienne" || x.frequence === periodique)
       .map((x) => {
-        const avecCiterne = x.cible === "tracteur_citerne" && !!r;
-        const quotidien = x.frequence === "Quotidienne";
-        const debut = quotidien ? ouvertureLe : new Date(Math.min(ouvertureLe.getTime(), instant(x.frequence === "Mensuelle" ? mois(date) : lundi(date)).getTime()));
-        const periode = releves.filter((y) => y.grilleId === x.id && y.createdAt >= debut && y.createdAt < fin);
-        // Quotidien : chaque chauffeur le fait lui-même. Hebdomadaire et mensuel : une fois par véhicule, par n’importe qui.
-        const trouve = quotidien
-          ? periode.findLast((y) => y.createdById === id && (!v || y.tracteurId === v.id) && (!avecCiterne || y.citerneId === r!.id))
-          : !avecCiterne || periode.some((y) => y.citerneId === r!.id) ? periode.findLast((y) => y.tracteurId === v!.id) : undefined;
+        // Quotidien : chaque chauffeur le fait lui-même.
+        const trouve = x.frequence === "Quotidienne"
+          ? releves.findLast((y) => y.grilleId === x.id && y.createdAt >= ouvertureLe && y.createdAt < fin && y.createdById === id && (!v || y.tracteurId === v.id) && (!avecCiterne(x) || y.citerneId === r!.id))
+          : surVehicule(x, duDepuis(x.frequence as Periodique, date)).at(-1);
         return { grilleId: x.id, titre: x.titre, frequence: x.frequence, fait: trouve ? { id: trouve.id, le: trouve.createdAt, par: trouve.createdById === id ? null : trouve.auteurNom } : null };
       });
 
@@ -187,7 +198,7 @@ export async function prisesDePoste(orgId: string, jours: Date[], userId?: strin
     const avecDefauts = new Set(
       releves
         .filter((y) => y.nbEcarts > 0 && y.createdById === id && y.createdAt >= ouvertureLe && y.createdAt < fin)
-        .filter((y) => (!v || y.tracteurId === v.id) && (!r || !y.citerneId || y.citerneId === r.id) && controles.some((c) => c.grilleId === y.grilleId))
+        .filter((y) => (!v || y.tracteurId === v.id) && (!r || !y.citerneId || y.citerneId === r.id) && applicables.some((x) => x.id === y.grilleId))
         .map((y) => y.id),
     );
     const complet = !!humeur && controles.every((c) => c.fait) && !!fiche?.trajetLe;

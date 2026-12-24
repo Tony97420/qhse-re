@@ -16,6 +16,7 @@ import { listeALire } from "@/lib/diffusions";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { AlertesDepart } from "@/components/depart/AlertesDepart";
 import { CarteDepart } from "@/components/depart/CarteDepart";
+import { AccueilChauffeur } from "@/components/depart/AccueilChauffeur";
 import { alertesDepart, estResponsable, mesDeparts, voitDeparts } from "@/lib/depart";
 import { MesTournees } from "@/components/planning/MesTournees";
 import { jourPlanning, mesTournees } from "@/lib/planning";
@@ -30,6 +31,8 @@ export default async function Dashboard() {
   // Rappel à l’accueil tant que le responsable n’a aucun téléphone inscrit.
   const aInscrire = (await estResponsable(ctx)) && (await prisma.abonnementPush.count({ where: { organizationId: ctx.orgId, userId: ctx.userId } })) === 0;
   const full = !accesTerrain(ctx.role);
+  // Un chauffeur qui part aujourd’hui ne voit que son humeur et la suite ; ses tournées sont dans « Mon planning ».
+  if (!full && departs.length > 0 && !voitDeparts(ctx)) return <AccueilChauffeur ctx={ctx} departs={departs} aLire={aLire.length} />;
   const max = Math.max(1, ...d.byOrigin.map(([, n]) => n));
   const maxEv = Math.max(1, ...d.eventsByType.map(([, n]) => n));
   const heading = !full

@@ -5,6 +5,7 @@ import { ChevronLeft, FileDown } from "lucide-react";
 import { ConfirmSubmit } from "@/components/grilles/ConfirmSubmit";
 import { Badge } from "@/components/Cell";
 import { toneOf } from "@/lib/format";
+import { SuiteDepart } from "@/components/depart/SuiteDepart";
 import { SignerFiche } from "@/components/grilles/SignerFiche";
 import { PrintButton } from "@/components/grilles/PrintButton";
 import { getCtx } from "@/lib/context";
@@ -49,6 +50,7 @@ export default async function ReleveePage({ params, searchParams }: PageProps<"/
     <div className="report">
       <Link href={petrolier ? "/petrole" : "/controles"} className="crumb noprint"><ChevronLeft size={16} /> {petrolier ? "Contrôles pétroliers" : "Contrôles"}</Link>
       {sp.ok && <div className="alert success noprint" role="status">Contrôle enregistré{r.nbEcarts ? ` : ${r.nbEcarts} écart${r.nbEcarts > 1 ? "s" : ""} ajouté${r.nbEcarts > 1 ? "s" : ""} au plan d’actions` : ""}.</div>}
+      {sp.ok && r.categorie === "Contrôle véhicule" && r.createdById === ctx.userId && <SuiteDepart ctx={ctx} releve={r} />}
       {societe?.logoId && (
         <div className="reportlogo">
           {/* eslint-disable-next-line @next/next/no-img-element -- logo servi par l’API fichiers */}
