@@ -96,7 +96,7 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
 
   await login(page, "salarie");
   // L’humeur est demandée dès l’accueil, puis seule à l’écran « Avant le départ ».
-  await expect(page.getByRole("group", { name: "Comment ça va aujourd’hui ?" }).getByRole("button")).toHaveCount(3);
+  await expect(page.getByRole("group", { name: "David, comment ça va aujourd’hui ?" }).getByRole("button")).toHaveCount(3);
   await shot(page, "depart-accueil");
   await openNav(page);
   await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Avant le départ" }).click();
@@ -203,14 +203,39 @@ test("heure passée sans contrôle : alerte, et le contrôle hebdomadaire d’un
   await page.getByRole("link", { name: "Changer mon humeur" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("David, comment ça va aujourd’hui ?");
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /00:05 · GA-102-AB/ })).toContainText("2 étapes à faire");
-  await expect(page.locator(".carte-depart")).not.toContainText("En retard");
+  // L’accueil garde les visages, avec la réponse du jour, et enchaîne sur les contrôles.
+  await expect(page.getByRole("button", { name: "Tout va bien" })).toHaveAttribute("aria-pressed", "true");
+  await expect(controles(page)).toHaveCount(1);
+  await expect(page.locator("main")).not.toContainText(/retard/i);
 
   const manager = await autre(browser, "manager");
   await expect(manager.getByRole("alert").filter({ hasText: "avant départ" })).toContainText("En retard, 00:05");
   await manager.goto("/departs");
   await expect(manager.getByRole("heading", { name: "Messages des chauffeurs" })).toHaveCount(0);
   await expect(manager.locator(".a-decider")).toContainText("Contrôles 1 sur 2");
+});
+
+test("accueil avec deux départs, le premier déjà passé : les visages, puis les contrôles, sans les tournées", async ({ page }) => {
+  test.skip(local().slice(11, 16) < "00:10", "Trop près de minuit");
+  await preparer("00:05");
+  await sql(`insert into "PlanningLigne" (id, "organizationId", date, section, activite, nom, "userId", horaire, vehicule, remorque, mission, "updatedAt")
+    select gen_random_uuid()::text, "organizationId", date, section, activite, nom, "userId", '23:59', 'GA-101-AA', 'CT-201-BA', mission, now() from "PlanningLigne" where section = 'TEST DEPART'`);
+  await login(page, "salarie");
+  const visages = page.getByRole("group", { name: "David, comment ça va aujourd’hui ?" }).getByRole("button");
+  await expect(visages).toHaveCount(3);
+  await expect(page.locator(".depart-controles, .tournees, .terrain")).toHaveCount(0);
+  await shot(page, "accueil-avant");
+  await visages.first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vos contrôles");
+  await page.goto("/");
+  await expect(visages).toHaveCount(3);
+  await expect(visages.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(controles(page)).toHaveCount(2);
+  await expect(page.locator(".tournees, .terrain")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Départ suivant : 23:59/ })).toBeVisible();
+  await shot(page, "accueil-apres");
+  await controles(page).first().click();
+  await expect(page.getByLabel("Tracteur *")).toHaveValue(/.+/);
 });
 
 test("hebdomadaire et mensuel en attente : un seul est demandé avec le quotidien", async ({ page }) => {

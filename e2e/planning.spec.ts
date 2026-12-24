@@ -129,9 +129,11 @@ test("le logisticien importe un Excel, le chauffeur voit seulement ses tournées
   await ctx2.close();
 });
 
-test("le chauffeur trouve sa tournée du jour dès l’accueil ; le logisticien garde un accès de terrain", async ({ page }) => {
+test("le chauffeur trouve sa tournée du jour dans son planning, pas à l’accueil ; le logisticien garde un accès de terrain", async ({ page }) => {
   await login(page, "salarie");
-  await expect(page.getByRole("heading", { name: "Mes tournées" })).toBeVisible();
+  await expect(page.locator(".tournees")).toHaveCount(0);
+  await openNav(page);
+  await page.getByRole("link", { name: "Mon planning" }).click();
   await expect(page.locator(".tournees li").first()).toContainText("GA-101-AA");
   await shot(page, "planning-accueil");
   await page.context().clearCookies();

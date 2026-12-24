@@ -6,9 +6,12 @@ import { enregistrerHumeur } from "@/app/(app)/depart/actions";
 import type { Niveau } from "@/lib/depart";
 import { VISAGES } from "./Visage";
 
-/** Trois visages à toucher. « Tout va bien » part tout de suite ; les deux autres demandent un mot au responsable. */
-export function HumeurForm({ cle, lecteurs, titreId }: { cle: string; lecteurs: string; titreId: string }) {
-  const [niveau, setNiveau] = useState<Niveau | null>(null);
+/**
+ * Trois visages à toucher. « Tout va bien » part tout de suite ; les deux autres demandent un mot au responsable.
+ * La réponse du jour reste affichée ; un message déjà envoyé ne se reprend pas.
+ */
+export function HumeurForm({ cle, lecteurs, titreId, choisi }: { cle: string; lecteurs: string; titreId: string; choisi?: Niveau }) {
+  const [niveau, setNiveau] = useState<Niveau | null>(choisi ?? null);
   const [commentaire, setCommentaire] = useState("");
   const [state, action, pending] = useActionState(enregistrerHumeur.bind(null, cle), undefined);
   const envoyer = (n: Niveau) => {
@@ -17,7 +20,8 @@ export function HumeurForm({ cle, lecteurs, titreId }: { cle: string; lecteurs: 
     fd.set("commentaire", commentaire);
     startTransition(() => action(fd));
   };
-  const detail = niveau !== null && niveau !== "bien";
+  const detail = niveau !== null && niveau !== "bien" && niveau !== choisi;
+  const envoye = !!choisi && choisi !== "bien";
   return (
     <form
       className="humeur"
@@ -34,10 +38,10 @@ export function HumeurForm({ cle, lecteurs, titreId }: { cle: string; lecteurs: 
             type="button"
             className={`visage v-${n}`}
             aria-pressed={niveau === n}
-            disabled={pending}
+            disabled={pending || envoye}
             onClick={() => {
               setNiveau(n);
-              if (n === "bien") envoyer(n);
+              if (n === "bien" && choisi !== "bien") envoyer(n);
             }}
           >
             <span><Icone size={56} strokeWidth={1.75} aria-hidden /></span>

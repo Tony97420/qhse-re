@@ -12,6 +12,7 @@ async function verifier(page: Page, destination: string) {
 
 test("le chauffeur vérifie son itinéraire et la météo, puis le confirme", async ({ page }) => {
   await login(page, "salarie");
+  await page.goto("/declarer");
   await page.getByRole("navigation", { name: "Actions terrain" }).getByRole("link", { name: /Route et météo/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Itinéraire et météo");
   await expect(page.getByLabel("Départ", { exact: true }).locator("option:checked")).toHaveText("Dépôt du Port");

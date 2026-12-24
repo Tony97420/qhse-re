@@ -2,22 +2,22 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { after } from "next/server";
 import { Suspense } from "react";
-import { Check, ChevronRight, ClipboardCheck, CloudSun, OctagonX, Smile } from "lucide-react";
+import { ClipboardCheck, CloudSun, Smile } from "lucide-react";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { lienDepart, quand, vehicules } from "@/components/depart/CarteDepart";
+import { ListeControles, Situation } from "@/components/depart/Etapes";
 import { HumeurForm } from "@/components/depart/HumeurForm";
 import { VISAGES } from "@/components/depart/Visage";
 import { OptionsLieux } from "@/components/trajet/OptionsLieux";
 import { ResultatTrajet } from "@/components/trajet/ResultatTrajet";
 import { EffacerBrouillon } from "@/components/grilles/EffacerBrouillon";
-import { avancerAlertes, cleAlerte } from "@/lib/alertes";
+import { attenteChauffeur } from "@/lib/attente";
 import { getCtx } from "@/lib/context";
 import { isoDate } from "@/lib/format";
 import { cleBrouillon } from "@/lib/grilles";
 import { prisma } from "@/lib/db";
-import { mesDeparts, responsablesDepart, type PriseDePoste } from "@/lib/depart";
+import { mesDeparts, responsablesDepart, type Niveau, type PriseDePoste } from "@/lib/depart";
 import { can } from "@/lib/permissions";
 import { jourLong, jourPlanning } from "@/lib/planning";
 import { destinationProbable, heureLocale, sitesTrajet, type Demande } from "@/lib/trajet";
@@ -58,11 +58,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
   const lecteurs = liste.map((r) => r.nom).join(", ") || "les administrateurs";
   const restants = p.controles.filter((c) => !c.fait);
   const etape = !humeur || un("humeur") === "1" ? 1 : restants.length ? 2 : p.trajetLe ? 0 : 3;
-  const attente = p.etat === "defaut" || (humeur && humeur.niveau !== "bien" && !humeur.vuLe);
-
-  // Tant que le chauffeur attend, son écran fait avancer les relances, même sans tâche planifiée.
-  if (attente) after(() => avancerAlertes(ctx.orgId));
-  const suivi = p.etat === "defaut" ? await prisma.alerteDepart.findUnique({ where: { organizationId_cle: { organizationId: ctx.orgId, cle: cleAlerte(p) } }, select: { prisPar: true } }) : null;
+  const { attente, suiviPar } = await attenteChauffeur(ctx.orgId, p, humeur);
 
   const prenom = ctx.userName.split(" ")[0];
   const bloque = p.etat === "refuse" || p.etat === "defaut";
@@ -97,7 +93,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
         </>
       )}
 
-      <Situation p={p} suiviPar={suivi?.prisPar ?? null} />
+      <Situation p={p} suiviPar={suiviPar} />
       {aAppeler && etape !== 1 && <p className="alert depart-humeur v-mal" role="status">Appelez votre responsable avant de prendre la route.</p>}
 
       {etape === 0 && !bloque && !aAppeler && <span className="depart-bravo" aria-hidden><Smile size={96} strokeWidth={1.75} /></span>}
@@ -109,7 +105,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
         </p>
       )}
 
-      {etape === 1 && <HumeurForm cle={p.cle} lecteurs={lecteurs} titreId="t-depart" />}
+      {etape === 1 && <HumeurForm cle={p.cle} lecteurs={lecteurs} titreId="t-depart" choisi={humeur?.niveau as Niveau | undefined} />}
 
       {etape === 2 && (
         <>
@@ -117,22 +113,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
             {un("ok") === "controle" && !bloque && (faits > 0 ? <b>C’est noté. </b> : <b>Contrôle enregistré, mais pour un autre véhicule que celui de ce départ. </b>)}
             {faits === 0 ? `${restants.length} à faire` : `${faits} sur ${p.controles.length} ${faits > 1 ? "faits" : "fait"}`}
           </p>
-          <ul className="depart-controles">
-            {p.controles.map((c) => {
-              const params = new URLSearchParams({ grille: c.grilleId, depart: p.cle });
-              if (p.tracteurId) params.set("tracteur", p.tracteurId);
-              if (p.citerneId) params.set("citerne", p.citerneId);
-              return (
-                <li key={c.grilleId}>
-                  {c.fait ? (
-                    <div className="fait"><span>{c.titre}<small>Fait{c.fait.par && ` par ${c.fait.par}`}</small></span><Check size={24} strokeWidth={3} aria-hidden /></div>
-                  ) : (
-                    <Link className={c === restants[0] ? "suivant" : undefined} href={`/controles/nouveau?${params}`}><span>{c.titre}</span><ChevronRight size={24} aria-hidden /></Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <ListeControles p={p} />
           <p className="muted">Pas ce véhicule ? Prévenez la logistique.</p>
         </>
       )}
@@ -156,26 +137,6 @@ function Pas({ fait = false, actif = false, label, href, children }: { fait?: bo
       {href ? <Link href={href} aria-label="Changer mon humeur">{contenu}</Link> : <div>{contenu}</div>}
     </li>
   );
-}
-
-/** Seulement ce qui change ce que le chauffeur doit faire : attendre, ne pas partir, ou partir avec une consigne. */
-function Situation({ p, suiviPar }: { p: PriseDePoste; suiviPar: string | null }) {
-  if (p.etat === "refuse")
-    return (
-      <div className="stopalert" role="alert">
-        <h2><OctagonX size={20} aria-hidden /> Ne partez pas</h2>
-        <p>{p.decision!.par} : {p.decision!.motif}</p>
-      </div>
-    );
-  if (p.etat === "defaut")
-    return (
-      <div className="stopalert" role="alert">
-        <h2><OctagonX size={20} aria-hidden /> Attendez une décision avant de partir</h2>
-        <p>{p.defauts.map((d) => d.point).join(" ; ")}. {suiviPar ? `${suiviPar} s’en occupe.` : "Sans réponse, appelez votre responsable."}</p>
-      </div>
-    );
-  if (p.etat === "autorise") return <p className="alert info" role="status"><b>Départ autorisé par {p.decision!.par}.</b> {p.decision!.motif}</p>;
-  return null;
 }
 
 async function Trajet({ p, de, vers }: { p: PriseDePoste; de: string; vers: string }) {
