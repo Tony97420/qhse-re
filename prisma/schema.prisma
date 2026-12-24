@@ -330,9 +330,12 @@ model Fichier {
   typeMime       String
   taille         Int
   contenu        Bytes
+  /// Identifiant donné par l’appareil : une photo renvoyée après une coupure n’est pas enregistrée deux fois.
+  cleClient      String?
   createdById    String?
   createdAt      DateTime @default(now())
 
+  @@unique([organizationId, cleClient])
   @@index([organizationId])
 }
 
@@ -522,9 +525,14 @@ model Releve {
   commentaire    String?
   signature      String?
   auteurNom      String
+  /// Identifiant donné par l’appareil : un contrôle renvoyé après une coupure n’est pas enregistré deux fois.
+  cleClient      String?
+  /// Contrôle rempli sans réseau : date de réception. `createdAt` est alors la fin de la saisie.
+  recuLe         DateTime?
   createdById    String?
   createdAt      DateTime @default(now())
 
+  @@unique([organizationId, cleClient])
   @@index([organizationId, date])
   @@index([grilleId])
 }

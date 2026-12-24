@@ -130,6 +130,9 @@ async function societesEtParc(orgId: string) {
   for (const m of BIBLIOTHEQUE.filter((x) => !deja.has(x.modele))) {
     await prisma.grille.create({ data: { ...o, titre: m.titre, code: m.code, categorie: m.categorie, frequence: m.frequence, cible: m.cible, actif: m.actif, modele: m.modele, structure: m.structure } });
   }
+  // Numéro fictif (tranche réservée aux fictions) : proposé au chauffeur qui signale un défaut sans réseau.
+  const contact = { email: "manager@demo.qhse.re", telephone: "06 39 98 00 12" };
+  await prisma.personne.updateMany({ where: { ...o, nom: "Chloé Manager", telephone: null }, data: contact });
   // Fiches pétrolières encore en mise au point : remises à jour tant que personne ne les a modifiées (version 1).
   for (const m of FICHES_PETROLE)
     await prisma.grille.updateMany({ where: { ...o, modele: m.modele, version: 1 }, data: { titre: m.titre, categorie: m.categorie, structure: m.structure } });
@@ -142,7 +145,7 @@ async function societesEtParc(orgId: string) {
   await prisma.constat.updateMany({ where: o, data: { societeId: transports.id } });
   await prisma.personne.createMany({ data: [
     { ...o, nom: "Bruno Animateur", societeId: transports.id, service: "QHSE", fonction: "Animateur QHSE", statut: "Actif" },
-    { ...o, nom: "Chloé Manager", societeId: transports.id, service: "Exploitation", fonction: "Responsable d’exploitation", statut: "Actif" },
+    { ...o, nom: "Chloé Manager", ...contact, societeId: transports.id, service: "Exploitation", fonction: "Responsable d’exploitation", statut: "Actif" },
     { ...o, nom: "David Salarié", societeId: transports.id, service: "ADR/TMD", fonction: "Conducteur citerne", statut: "Actif" },
     { ...o, nom: "Émilie Atelier", societeId: transports.id, service: "Maintenance", fonction: "Cheffe d’atelier", statut: "Actif" },
     { ...o, nom: "Farid Levage", societeId: levage.id, service: "Levage", fonction: "Grutier", statut: "Actif" },

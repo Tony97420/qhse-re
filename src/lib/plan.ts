@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Ctx } from "./context";
 import { CATEGORIES, ETAT_CLOS, MODULES, type ModuleKey } from "./modules";
 import { log } from "./records";
@@ -17,9 +18,9 @@ export function plusJours(d: Date, n: number) {
 }
 
 /** Prochain numéro de constat de l’année : 2026-0001, 2026-0002… */
-async function prochainNumero(orgId: string, date: Date) {
+async function prochainNumero(orgId: string, date: Date, db: Prisma.TransactionClient) {
   const an = String(date.getUTCFullYear());
-  const dernier = await prisma.constat.findFirst({
+  const dernier = await db.constat.findFirst({
     where: { organizationId: orgId, numero: { startsWith: `${an}-` } },
     orderBy: { numero: "desc" },
     select: { numero: true },
@@ -30,14 +31,14 @@ async function prochainNumero(orgId: string, date: Date) {
 
 type DonneesConstat = Omit<Parameters<typeof prisma.constat.create>[0]["data"], "organizationId" | "numero">;
 
-/** Crée un constat numéroté. Réessaie si deux constats prennent le même numéro en même temps. */
-export async function creerConstat(orgId: string, data: DonneesConstat) {
+/** Crée un constat numéroté. Réessaie si deux constats prennent le même numéro en même temps ; dans une transaction, c’est à l’appelant de la reprendre. */
+export async function creerConstat(orgId: string, data: DonneesConstat, db: Prisma.TransactionClient = prisma) {
   for (let essai = 0; ; essai++) {
-    const numero = await prochainNumero(orgId, data.date instanceof Date ? data.date : new Date(String(data.date)));
+    const numero = await prochainNumero(orgId, data.date instanceof Date ? data.date : new Date(String(data.date)), db);
     try {
-      return await prisma.constat.create({ data: { ...data, organizationId: orgId, numero } });
+      return await db.constat.create({ data: { ...data, organizationId: orgId, numero } });
     } catch (e) {
-      if (essai >= 4 || !(e instanceof Error) || !e.message.includes("Unique constraint")) throw e;
+      if (db !== prisma || essai >= 4 || !(e instanceof Error) || !e.message.includes("Unique constraint")) throw e;
     }
   }
 }

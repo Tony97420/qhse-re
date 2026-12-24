@@ -15,16 +15,16 @@ export type Ctx = {
   role: Role;
 };
 
-/** Utilisateur connecté et son entreprise. Redirige vers la connexion sinon. */
-export const getCtx = cache(async (): Promise<Ctx> => {
+/** Utilisateur connecté et son entreprise, ou la raison pour laquelle il n’y en a pas. */
+export const lireCtx = cache(async (): Promise<Ctx | "session" | "sans-entreprise"> => {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/connexion");
+  if (!session) return "session";
   const memberships = await prisma.member.findMany({
     where: { userId: session.user.id },
     include: { organization: true },
     orderBy: { createdAt: "asc" },
   });
-  if (memberships.length === 0) redirect("/connexion?erreur=sans-entreprise");
+  if (memberships.length === 0) return "sans-entreprise";
   const active = (session.session as { activeOrganizationId?: string | null }).activeOrganizationId;
   const m = memberships.find((x) => x.organizationId === active) ?? memberships[0];
   return {
@@ -36,3 +36,11 @@ export const getCtx = cache(async (): Promise<Ctx> => {
     role: asRole(m.role),
   };
 });
+
+/** Comme `lireCtx`, pour les pages et les actions : redirige vers la connexion sinon. */
+export async function getCtx(): Promise<Ctx> {
+  const ctx = await lireCtx();
+  if (ctx === "session") redirect("/connexion");
+  if (ctx === "sans-entreprise") redirect("/connexion?erreur=sans-entreprise");
+  return ctx;
+}

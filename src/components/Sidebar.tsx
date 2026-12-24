@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpenCheck, CalendarDays, FileText, Gauge, Inbox, ListChecks, LogOut, Menu, Plus, Route, Scale, Settings, Truck, X } from "lucide-react";
+import { BookOpenCheck, CalendarDays, FileText, Gauge, Inbox, ListChecks, Menu, Plus, Route, Scale, Settings, Truck, X } from "lucide-react";
+import { Deconnexion } from "./hors-connexion/Deconnexion";
 import { Logo } from "./Logo";
+import type { Utilisateur } from "@/lib/hors-connexion/types";
 import { rubriqueDe, type Rubrique, type RubriqueKey } from "@/lib/navigation";
-import { authClient } from "@/lib/auth-client";
-import { desinscrireAppareil } from "./depart/NotificationsDepart";
 
 type Props = {
   rubriques: Rubrique[];
@@ -20,7 +20,7 @@ type Props = {
   aLire: number;
   /** Départs du jour qui demandent une suite. */
   alertesDepart: number;
-  userName: string;
+  utilisateur: Utilisateur;
   roleLabel: string;
   orgName: string;
   logo?: { src: string; alt: string } | null;
@@ -28,7 +28,7 @@ type Props = {
 
 const ICONES: Record<RubriqueKey, typeof Gauge> = { suivre: ListChecks, conformite: Scale, ressources: Truck, reglages: Settings };
 
-export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDocuments, aLire, alertesDepart, userName, roleLabel, orgName, logo }: Props) {
+export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDocuments, aLire, alertesDepart, utilisateur, roleLabel, orgName, logo }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const courante = rubriqueDe(rubriques, path);
@@ -45,13 +45,6 @@ export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDo
   const reglages = rubriques.find((r) => r.key === "reglages");
   // Le bouton flottant « Déclarer » sur téléphone, sauf dans un formulaire ou une grille en cours.
   const fab = peutDeclarer && segs.length <= 1 && !["declarer", "depart", "departs"].includes(segs[0]);
-
-  async function signOut() {
-    // Un téléphone partagé ne doit plus recevoir les alertes de la personne qui se déconnecte.
-    await desinscrireAppareil().catch(() => {});
-    await authClient.signOut();
-    window.location.href = "/connexion";
-  }
 
   return (
     <>
@@ -97,11 +90,9 @@ export function Sidebar({ rubriques, salarie, gerePlanning, peutDeclarer, voitDo
         )}
         <div className="side-foot">
           {reglages && <div style={{ margin: "0 -10px 12px" }}>{rub(reglages)}</div>}
-          <b>{userName}</b>
+          <b>{utilisateur.nom}</b>
           <span>{roleLabel} · {orgName}</span>
-          <button type="button" className="navlink" onClick={signOut} style={{ background: "none", border: 0, width: "100%", marginTop: 8, cursor: "pointer", font: "inherit" }}>
-            <LogOut size={18} strokeWidth={1.75} /> Se déconnecter
-          </button>
+          <Deconnexion utilisateur={utilisateur} />
         </div>
       </nav>
       {fab && (

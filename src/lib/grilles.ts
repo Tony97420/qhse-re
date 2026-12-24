@@ -176,8 +176,8 @@ function ecartItem(it: Item, rep: ReponseItem | undefined) {
   return false;
 }
 
-/** Message d’erreur pour un point, ou null s’il est correctement rempli. */
-export function erreurItem(it: Item, rep: ReponseItem | undefined): string | null {
+/** Message d’erreur pour un point, ou null s’il est correctement rempli. `jour` : jour du contrôle, qui peut être reçu plus tard. */
+export function erreurItem(it: Item, rep: ReponseItem | undefined, jour = today()): string | null {
   const opt = it.facultatif;
   switch (it.type) {
     case "conformite": {
@@ -187,7 +187,7 @@ export function erreurItem(it: Item, rep: ReponseItem | undefined): string | nul
       if (it.sanction && ecart && !rep.sanction) return "Choisissez la suite : dernier chargement ou refus.";
       if (it.date && rep.r !== "sans_objet") {
         if (!rep.date) return "La date de validité est obligatoire.";
-        if (rep.r === "conforme" && rep.date < today()) return "Date dépassée : l’élément ne peut pas être conforme.";
+        if (rep.r === "conforme" && rep.date < jour) return "Date dépassée : l’élément ne peut pas être conforme.";
       }
       return null;
     }
@@ -205,7 +205,7 @@ export function erreurItem(it: Item, rep: ReponseItem | undefined): string | nul
         if (!l.numero.trim()) return `Ligne ${i + 1} : numéro manquant.`;
         if (!l.date) return `Ligne ${i + 1} : date de validité manquante.`;
         if (!l.etat) return `Ligne ${i + 1} : choisissez l’état.`;
-        if (l.etat === "conforme" && l.date < today()) return `Ligne ${i + 1} : date dépassée, l’élément ne peut pas être conforme.`;
+        if (l.etat === "conforme" && l.date < jour) return `Ligne ${i + 1} : date dépassée, l’élément ne peut pas être conforme.`;
         if (l.etat === "non_conforme" && !l.commentaire.trim()) return `Ligne ${i + 1} : commentaire obligatoire.`;
       }
       return null;
@@ -216,11 +216,6 @@ export function erreurItem(it: Item, rep: ReponseItem | undefined): string | nul
 /** Un porteur citerne est contrôlé seul : la citerne n’est demandée qu’avec un tracteur. */
 export function citerneRequise(cible: string, typeVehicule: string | undefined) {
   return cible === "tracteur_citerne" && typeVehicule !== "Porteur";
-}
-
-/** Brouillon gardé sur l’appareil, effacé une fois le contrôle reçu par le serveur. */
-export function cleBrouillon(grilleId: string, version: number, depart?: { cle: string; jour: string }) {
-  return `qhse-releve-${grilleId}-v${version}${depart ? `-${depart.jour}-${depart.cle}` : ""}`;
 }
 
 export type Bilan = {

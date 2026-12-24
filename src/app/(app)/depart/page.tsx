@@ -11,11 +11,8 @@ import { HumeurForm } from "@/components/depart/HumeurForm";
 import { VISAGES } from "@/components/depart/Visage";
 import { OptionsLieux } from "@/components/trajet/OptionsLieux";
 import { ResultatTrajet } from "@/components/trajet/ResultatTrajet";
-import { EffacerBrouillon } from "@/components/grilles/EffacerBrouillon";
 import { attenteChauffeur } from "@/lib/attente";
 import { getCtx } from "@/lib/context";
-import { isoDate } from "@/lib/format";
-import { cleBrouillon } from "@/lib/grilles";
 import { prisma } from "@/lib/db";
 import { mesDeparts, responsablesDepart, type Niveau, type PriseDePoste } from "@/lib/depart";
 import { can } from "@/lib/permissions";
@@ -76,7 +73,6 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
   return (
     <div className="depart">
       {attente && <AutoRefresh seconds={20} />}
-      {un("ok") === "controle" && un("fait") && <EffacerBrouillon cle={cleBrouillon(un("fait"), Number(un("v")), { cle: un("d"), jour: isoDate(jourPlanning()) })} />}
 
       {etape !== 1 && (
         <>

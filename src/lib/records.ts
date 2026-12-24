@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
+import type { Prisma } from "@/generated/prisma/client";
 import { MODULES, type ModuleDef, type ModuleKey } from "./modules";
 import type { Ctx } from "./context";
 
@@ -34,8 +35,8 @@ export async function getRecord(ctx: Ctx, mod: ModuleKey, id: string) {
   return repo(mod).findFirst({ where: { id, organizationId: ctx.orgId } });
 }
 
-export async function log(ctx: Ctx, module: string, recordId: string, operation: string, resume?: string) {
-  await prisma.journal.create({
+export async function log(ctx: Ctx, module: string, recordId: string, operation: string, resume?: string, db: Prisma.TransactionClient = prisma) {
+  await db.journal.create({
     data: { organizationId: ctx.orgId, userId: ctx.userId, userName: ctx.userName, module, recordId, operation, resume },
   });
 }

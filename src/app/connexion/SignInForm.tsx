@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { deconnexionFaite } from "@/lib/hors-connexion/base";
 
 export function SignInForm({ noOrg }: { noOrg?: boolean }) {
   const [error, setError] = useState<string | null>(noOrg ? "Votre compte n’est rattaché à aucune entreprise. Contactez votre administrateur." : null);
@@ -21,6 +22,8 @@ export function SignInForm({ noOrg }: { noOrg?: boolean }) {
       setError("Adresse e-mail ou mot de passe incorrect.");
       return;
     }
+    // Une déconnexion demandée plus tôt sans réseau ne doit pas fermer cette nouvelle session.
+    await deconnexionFaite().catch(() => {});
     window.location.href = "/";
   }
 
