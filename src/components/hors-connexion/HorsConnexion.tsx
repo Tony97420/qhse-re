@@ -11,7 +11,7 @@ import { Runner } from "@/components/grilles/Runner";
 import { Logo } from "@/components/Logo";
 import { ecouter, lireBrouillon, lireCourant, lirePaquet, majEnvoi, retirerEnvoi, rouvrir, supprimerBrouillon } from "@/lib/hors-connexion/base";
 import { envoyerTout } from "@/lib/hors-connexion/envoi";
-import { cleUtilisateur, couvre, type Brouillon, type Envoi, type Paquet, type Utilisateur } from "@/lib/hors-connexion/types";
+import { cleUtilisateur, couvre, type Brouillon, type Envoi, type DepartPaquet, type Paquet, type Utilisateur } from "@/lib/hors-connexion/types";
 
 const PAGE = "/hors-connexion";
 type Demande = { vers: string | null; q: URLSearchParams };
@@ -96,6 +96,7 @@ function Entete({ utilisateur }: { utilisateur?: Utilisateur }) {
 function Liste({ u, paquet, maintenant, vers, introuvable }: { u: Utilisateur; paquet: Paquet | null; maintenant: number; vers: string | null; introuvable: boolean }) {
   const contenu = useAppareil(u);
   const departs = (paquet?.departs ?? []).filter((d) => d.jour >= jourDe(maintenant) && d.ouvreLe <= maintenant);
+  const estGarde = (d: DepartPaquet, grilleId: string) => !!contenu?.envois.some((e) => couvre(e, d, grilleId));
   const categories = [...new Set((paquet?.grilles ?? []).map((g) => g.categorie))];
   return (
     <>
@@ -144,15 +145,19 @@ function Liste({ u, paquet, maintenant, vers, introuvable }: { u: Utilisateur; p
         <section key={`${d.jour}-${d.cle}`} aria-label={`Départ ${d.quand}`}>
           <h2>Avant le départ : {d.quand} · <span className="immats">{d.vehicules}</span></h2>
           <ul className="depart-controles">
-            {d.controles.map((c) => {
-              const garde = contenu?.envois.some((e) => couvre(e, d, c.grilleId));
+            {d.controles.map((c, i) => {
+              const garde = estGarde(d, c.grilleId);
               const q = new URLSearchParams({ grille: c.grilleId, depart: d.cle });
               if (d.tracteurId) q.set("tracteur", d.tracteurId);
               if (d.citerneId) q.set("citerne", d.citerneId);
+              const suivant = i === d.controles.findIndex((x) => !x.fait && !estGarde(d, x.grilleId));
               return (
                 <li key={c.grilleId}>
-                  <span><b>{c.titre}</b><span className="muted">{c.fait ? "Fait" : garde ? "Fait, gardé sur cet appareil" : "À faire"}</span></span>
-                  {c.fait || garde ? <Check size={22} aria-label="Fait" className="ok" /> : <a className="btn btn-primary" href={`${PAGE}?${q}`}>Commencer <ChevronRight size={18} aria-hidden /></a>}
+                  {c.fait || garde ? (
+                    <div className="fait"><span>{c.titre}<small>{c.fait ? "Fait" : "Fait, gardé sur cet appareil"}</small></span><Check size={24} strokeWidth={3} aria-hidden /></div>
+                  ) : (
+                    <a className={suivant ? "suivant" : undefined} href={`${PAGE}?${q}`}><span>{c.titre}</span><ChevronRight size={24} aria-hidden /></a>
+                  )}
                 </li>
               );
             })}
