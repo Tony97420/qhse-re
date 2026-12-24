@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { Runner } from "@/components/grilles/Runner";
 import { getCtx } from "@/lib/context";
+import { mesDeparts } from "@/lib/depart";
 import { prisma } from "@/lib/db";
 import { isoDate } from "@/lib/format";
 import { can, peutRemplir } from "@/lib/permissions";
@@ -27,6 +28,8 @@ export default async function NouveauControle({ searchParams }: PageProps<"/cont
   const retour = depart
     ? { href: `/depart?${new URLSearchParams({ d: depart })}`, label: "Avant le départ" }
     : estPetrolier(g.structure) ? { href: "/petrole", label: "Contrôles pétroliers" } : { href: "/controles", label: "Contrôles" };
+  // Ouvert depuis le menu alors que ce contrôle est attendu avant un départ : le véhicule du planning est déjà choisi.
+  const attendu = pick("tracteur") || pick("citerne") ? undefined : (await mesDeparts(ctx)).find((p) => p.controles.some((c) => c.grilleId === g.id && !c.fait));
   return (
     <div>
       <Link href={retour.href} className="crumb"><ChevronLeft size={16} /> {retour.label}</Link>
@@ -35,7 +38,7 @@ export default async function NouveauControle({ searchParams }: PageProps<"/cont
         vehicules={vehicules}
         sites={sites}
         noms={[...new Set(noms)]}
-        initial={{ tracteurId: pick("tracteur"), citerneId: pick("citerne"), siteId: pick("site") }}
+        initial={{ tracteurId: pick("tracteur") ?? attendu?.tracteurId ?? undefined, citerneId: pick("citerne") ?? attendu?.citerneId ?? undefined, siteId: pick("site") }}
         depart={depart ? { cle: depart, jour: isoDate(jourPlanning()) } : undefined}
       />
     </div>

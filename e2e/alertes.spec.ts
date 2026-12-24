@@ -55,9 +55,9 @@ test("sans réponse, l’alerte passe au responsable suivant, puis revient au pr
     await page.context().clearCookies();
     await login(page, "salarie");
     await page.goto("/depart");
-    await page.getByRole("radio", { name: "Moyen" }).check();
-    await page.getByLabel(/^Votre message/).fill("Mal dormi cette nuit");
-    await page.getByRole("button", { name: "Envoyer et continuer" }).click();
+    await page.getByRole("button", { name: "Moyen" }).click();
+    await page.getByLabel(/^Que se passe-t-il/).fill("Mal dormi cette nuit");
+    await page.getByRole("button", { name: "Envoyer" }).click();
     await expect.poll(async () => (await envois(request, depuis)).length).toBe(1);
     const [premier] = await envois(request, depuis);
     expect(premier.vers).toBe("/push/chloe");

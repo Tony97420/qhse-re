@@ -64,7 +64,8 @@ test("constat coté, action ajoutée puis clôturée : le constat se clôture", 
 
 test("un stop work entre seul au registre des constats", async ({ page, browser }) => {
   await login(page, "salarie");
-  await page.locator(".terrain").getByRole("link", { name: /Stop work/ }).click();
+  await page.goto("/declarer");
+  await page.getByRole("navigation", { name: "Actions terrain" }).getByRole("link", { name: /Stop work/ }).click();
   const lieu = `Dépotage ${test.info().project.name} ${Date.now()}`;
   await page.getByLabel(/^Où/).fill(lieu);
   await page.getByLabel(/^Pourquoi/).selectOption("Consignes non respectées");

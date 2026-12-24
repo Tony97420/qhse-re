@@ -51,7 +51,8 @@ test("un manager envoie un protocole, le chauffeur l’ouvre puis confirme", asy
   const ctx2 = await browser.newContext({ ...test.info().project.use });
   const p2 = await ctx2.newPage();
   await login(p2, "salarie");
-  await expect(p2.getByRole("heading", { name: /à lire/ })).toBeVisible();
+  await p2.goto("/diffusions");
+  await expect(p2.getByRole("heading", { level: 2, name: /à lire/ })).toBeVisible();
   await shot(p2, "diffusion-accueil-salarie");
   await p2.getByRole("link", { name: new RegExp(titre) }).click();
   const confirmer = p2.getByRole("button", { name: "J’ai lu et compris" });
