@@ -219,3 +219,21 @@ test("le serveur refuse un modèle falsifié, un autre compte et un appel venu d
   await page.context().clearCookies();
   expect((await poster(corps)).status()).toBe(401);
 });
+
+test("une fiche commencée pour un autre véhicule le dit et peut repartir avec celui prévu", async ({ page }) => {
+  await login(page, "salarie");
+  const [g] = await sql(`select g.id from "Grille" g where g.titre like 'Contrôle quotidien tracteur et citerne%' and g.actif limit 1`);
+  const [t] = await sql(`select id, immatriculation from "Vehicule" where type = 'Tracteur' and immatriculation <> 'GA-101-AA' order by immatriculation limit 1`);
+  await page.goto(`/controles/nouveau?grille=${g.id}`);
+  await remplir(page, `Brouillon ${Date.now()}`);
+  await page.waitForTimeout(500);
+  await page.goto(`/controles/nouveau?grille=${g.id}&tracteur=${t.id}`);
+  await expect(page.getByText(`Contrôle commencé avec GA-101-AA + CT-201-BA, alors que ${t.immatriculation} est prévu.`)).toBeVisible();
+  await expect(page.getByLabel("Tracteur *")).not.toHaveValue(t.id);
+  await shot(page, "brouillon-autre-vehicule");
+  await page.getByRole("button", { name: `Recommencer avec ${t.immatriculation}` }).click();
+  await expect(page.getByLabel("Tracteur *")).toHaveValue(t.id);
+  await page.reload();
+  await expect(page.getByLabel("Tracteur *")).toHaveValue(t.id);
+  await expect(page.getByText("Contrôle commencé avec")).toHaveCount(0);
+});

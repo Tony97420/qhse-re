@@ -244,6 +244,9 @@ export function Runner({ utilisateur, grille, vehicules, sites, noms = [], initi
   );
 
   if (pas === -1) {
+    // Une fiche commencée pour un autre véhicule ne remplace pas en silence celui du planning.
+    const autreVehicule = (["tracteurId", "citerneId"] as const).some((c) => initial[c] && d[c] && d[c] !== initial[c]);
+    const immats = (x: { tracteurId?: string; citerneId?: string }) => [x.tracteurId, x.citerneId].map((id) => vehicules.find((v) => v.id === id)?.immatriculation).filter(Boolean).join(" + ");
     const tracteurs = vehicules.filter((v) => TRACTEURS.includes(v.type));
     const concernes = s.typesVehicule?.length ? vehicules.filter((v) => s.typesVehicule!.includes(v.type)) : vehicules;
     const citernes = vehicules.filter((v) => CITERNES.includes(v.type));
@@ -253,12 +256,14 @@ export function Runner({ utilisateur, grille, vehicules, sites, noms = [], initi
         <h1 ref={titre} tabIndex={-1}>Avant de commencer</h1>
         {restaure && (
           <div className="alert info" role="status">
-            Contrôle repris là où vous l’aviez laissé.{" "}
+            {autreVehicule
+              ? <>Contrôle commencé avec {immats(d)}, alors que {immats(initial)} est prévu.{" "}</>
+              : <>Contrôle repris là où vous l’aviez laissé.{" "}</>}
             <button type="button" className="linkbtn" onClick={() => {
               setD(vide); setSignature(null); setAutres({}); setApercus({}); setRestaure(false);
               photos.current.clear();
               supprimerBrouillon(cle).catch(() => {});
-            }}>Tout recommencer</button>
+            }}>{autreVehicule ? `Recommencer avec ${immats(initial)}` : "Tout recommencer"}</button>
           </div>
         )}
         <div className="fields">
