@@ -569,6 +569,7 @@ fieldset:disabled .iconbtn, fieldset:disabled .btn { display: none; }
 .depart .stopalert p { margin: 0; font-weight: 500; }
 .depart > .muted { margin: 16px 0 0; }
 .depart > .trajet-liens { margin-top: 32px; }
+.suite-depart { margin: 0 0 28px; }
 
 .humeur-titre { font-size: 1.75rem; line-height: 1.15; margin: 8px 0 24px; text-align: center; }
 .humeur-accueil { max-width: 720px; margin-bottom: 36px; }

@@ -114,7 +114,7 @@ export default async function AvantDepartPage({ searchParams }: PageProps<"/depa
       {etape === 2 && (
         <>
           <p className="depart-compte" role="status">
-            {un("ok") === "controle" && !bloque && <b>C’est noté. </b>}
+            {un("ok") === "controle" && !bloque && (faits > 0 ? <b>C’est noté. </b> : <b>Contrôle enregistré, mais pour un autre véhicule que celui de ce départ. </b>)}
             {faits === 0 ? `${restants.length} à faire` : `${faits} sur ${p.controles.length} ${faits > 1 ? "faits" : "fait"}`}
           </p>
           <ul className="depart-controles">

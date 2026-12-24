@@ -24,6 +24,8 @@ async function preparer(horaire: string) {
   for (const t of ["Humeur", "Depart"]) await sql(`delete from "${t}" where "userId" = $1`, [d.id]);
   await sql(`delete from "Releve" where "organizationId" = $1`, [d.org]);
   await sql(`delete from "PlanningLigne" where "userId" = $1 and section = 'TEST DEPART'`, [d.id]);
+  // Quel que soit le jour du test : l’hebdomadaire est attendu, le mensuel pas encore.
+  await sql(`update "Grille" set "createdAt" = case frequence when 'Hebdomadaire' then timestamp '2020-01-01' else now() + interval '10 days' end where frequence in ('Hebdomadaire', 'Mensuelle')`);
   // Les lignes d’exemple sont mises de côté le temps du test.
   await sql(`update "PlanningLigne" set "userId" = null, section = 'MIS DE COTE' where "userId" = $1 and date = $2`, [d.id, jour()]);
   await sql(`insert into "PlanningLigne" (id, "organizationId", date, section, activite, nom, "userId", horaire, vehicule, remorque, mission, "updatedAt")
@@ -31,6 +33,7 @@ async function preparer(horaire: string) {
 }
 
 test.afterEach(async () => {
+  await sql(`update "Grille" set "createdAt" = now() where "createdAt" > now()`);
   await sql(`delete from "PlanningLigne" where section = 'TEST DEPART'`);
   await sql(`update "PlanningLigne" set section = 'ADR', "userId" = (select id from "user" where email = 'salarie@demo.qhse.re') where section = 'MIS DE COTE'`);
 });
@@ -112,7 +115,8 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
   await envoyer.click();
   await expect(page.getByText("Appelez votre responsable avant de prendre la route")).toBeVisible();
   await expect(page.getByText(/attend d’être lu/)).toHaveCount(0);
-  await expect(controles(page)).toHaveCount(3);
+  await expect(controles(page)).toHaveCount(2);
+  await expect(page.locator(".depart-controles")).not.toContainText("mensuel");
   await shot(page, "depart-controles");
 
   // Visible pour la responsable désignée, pas pour l’animateur, ni dans l’e-mail, ni au journal.
@@ -160,7 +164,7 @@ test("humeur, contrôles puis météo : le départ est prêt, avec alertes et d�
   await page.reload();
   await expect(page.getByText("Départ autorisé par Chloé Manager.")).toBeVisible();
   await expect(page.getByRole("button", { name: "J’ai tout vérifié" })).toHaveCount(0);
-  for (let reste = 2; reste > 0; reste--) {
+  for (let reste = 1; reste > 0; reste--) {
     await expect(controles(page)).toHaveCount(reste);
     await page.locator(".depart-controles .suivant").click();
     await remplir(page);
@@ -192,21 +196,63 @@ test("heure passée sans contrôle : alerte, et le contrôle hebdomadaire d’un
   await page.getByRole("button", { name: "Tout va bien" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vos contrôles");
   await expect(page.locator("main")).not.toContainText(/heure prévue|retard/i);
-  await shot(page, "depart-un-sur-trois");
+  await shot(page, "depart-un-sur-deux");
   await expect(page.locator(".depart-controles li", { hasText: "hebdomadaire" })).toContainText("par Collègue Exemple");
-  await expect(controles(page)).toHaveCount(2);
+  await expect(controles(page)).toHaveCount(1);
 
   await page.getByRole("link", { name: "Changer mon humeur" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("David, comment ça va aujourd’hui ?");
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /00:05 · GA-102-AB/ })).toContainText("3 étapes à faire");
+  await expect(page.getByRole("link", { name: /00:05 · GA-102-AB/ })).toContainText("2 étapes à faire");
   await expect(page.locator(".carte-depart")).not.toContainText("En retard");
 
   const manager = await autre(browser, "manager");
   await expect(manager.getByRole("alert").filter({ hasText: "avant départ" })).toContainText("En retard, 00:05");
   await manager.goto("/departs");
   await expect(manager.getByRole("heading", { name: "Messages des chauffeurs" })).toHaveCount(0);
-  await expect(manager.locator(".a-decider")).toContainText("Contrôles 1 sur 3");
+  await expect(manager.locator(".a-decider")).toContainText("Contrôles 1 sur 2");
+});
+
+test("hebdomadaire et mensuel en attente : un seul est demandé avec le quotidien", async ({ page }) => {
+  await preparer("23:59");
+  await sql(`update "Grille" set "createdAt" = timestamp '2020-01-01' where frequence = 'Mensuelle'`);
+  await login(page, "salarie");
+  await page.goto("/depart");
+  await page.getByRole("button", { name: "Tout va bien" }).click();
+  await expect(controles(page)).toHaveCount(2);
+  await expect(controles(page).nth(1)).toContainText(/hebdomadaire|mensuel/);
+});
+
+test("contrôle fait depuis le menu : le bon véhicule est proposé, puis la suite mène à la météo", async ({ page }) => {
+  test.setTimeout(120_000);
+  await preparer("23:59");
+  const [v] = await sql(`select g.*, t.id tracteur, x.id autre, c.id citerne from "Grille" g, "Vehicule" t, "Vehicule" x, "Vehicule" c where g.frequence = 'Quotidienne' and g.cible = 'tracteur_citerne' and g.categorie = 'Contrôle véhicule'
+    and t.immatriculation = 'GA-102-AB' and x.immatriculation = 'GA-101-AA' and c.immatriculation = 'CT-202-BB' and t."organizationId" = g."organizationId" limit 1`);
+  const [{ id: david }] = await sql(`select id from "user" where email = 'salarie@demo.qhse.re'`);
+  const releve = async (g: Record<string, unknown>, tracteur: unknown) =>
+    (await sql(`insert into "Releve" (id, "organizationId", "grilleId", titre, categorie, version, structure, date, "tracteurId", "citerneId", reponses, "auteurNom", "createdById")
+      values (gen_random_uuid()::text, $1, $2, $3, $4, 1, $5, $6, $7, $8, '{}', 'David Salarié', $9) returning id`, [g.organizationId, g.id, g.titre, g.categorie, JSON.stringify(g.structure), jour(), tracteur, v.citerne, david]))[0].id as string;
+
+  await login(page, "salarie");
+  await page.goto(`/controles/nouveau?grille=${v.id}`);
+  await expect(page.getByLabel("Tracteur *")).toHaveValue(v.tracteur);
+  await expect(page.getByLabel("Citerne *")).toHaveValue(v.citerne);
+
+  // Autre tracteur que celui du planning : c’est dit, avec le lien vers le départ.
+  await page.goto(`/controles/${await releve(v, v.autre)}?ok=1`);
+  await expect(page.getByText("Ce contrôle ne compte pas pour votre départ de 23:59, prévu avec GA-102-AB + CT-202-BB.")).toBeVisible();
+  await shot(page, "controle-autre-vehicule");
+
+  await page.goto("/depart");
+  await page.getByRole("button", { name: "Tout va bien" }).click();
+  await expect(controles(page)).toHaveCount(2);
+  let dernier = "";
+  for (const g of await sql(`select * from "Grille" where "organizationId" = $1 and actif and categorie = 'Contrôle véhicule' and cible in ('tracteur_citerne', 'vehicule') and frequence in ('Quotidienne', 'Hebdomadaire', 'Mensuelle')`, [v.organizationId])) dernier = await releve(g, v.tracteur);
+  await page.goto(`/controles/${dernier}?ok=1`);
+  await expect(page.getByText("Ce contrôle ne compte pas")).toHaveCount(0);
+  await page.getByRole("link", { name: "Continuer : route et météo" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Route et météo");
+  await expect(page.getByRole("heading", { name: /Météo sur le trajet/ })).toBeVisible();
 });
 
 test("l’administrateur désigne qui lit l’humeur", async ({ page }) => {
